@@ -837,14 +837,15 @@ function getMatchSlug(m) {
   return slugify(m.title || m.home);
 }
 
-function updatePageUrl(slugPath, pageTitle) {
-  const targetHash = slugPath ? `#/${slugPath}` : '';
-  if (window.location.hash !== targetHash) {
-    if (slugPath) {
-      window.history.pushState({ slug: slugPath }, pageTitle || 'ARENA', targetHash);
-    } else {
-      window.history.pushState({ slug: '' }, 'ARENA', '/');
-    }
+// Clean URL builder: always sets "/#/match_slug/channel_slug" without duplicate pathname segments
+function updatePageUrl(slugPath, pageTitle, subChannelSlug = '') {
+  const fullSlug = slugPath
+    ? (subChannelSlug ? `${slugPath}/${subChannelSlug}` : slugPath)
+    : '';
+  const targetHash = fullSlug ? `#/${fullSlug}` : '';
+  const basePath = window.location.pathname.startsWith('/api/') ? window.location.pathname : '/';
+  if (window.location.hash !== targetHash || window.location.pathname !== basePath) {
+    window.history.replaceState({ slug: fullSlug }, pageTitle || 'ARENA', targetHash ? `${basePath}${targetHash}` : basePath);
   }
   if (pageTitle) document.title = `${pageTitle} — ARENA`;
 }
@@ -1410,29 +1411,72 @@ async function loadSources() {
   $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
 }
 
-function getRequestedRouteSlug() {
-  const hashSlug = window.location.hash.replace(/^#\/?/, '').trim();
-  if (hashSlug) return hashSlug;
-  const pathSlug = window.location.pathname.replace(/^\/|\/$/g, '').trim();
-  if (pathSlug && !pathSlug.startsWith('api/')) return pathSlug;
-  const querySlug = new URLSearchParams(window.location.search).get('match') || '';
-  return querySlug.trim();
+// Parse "#/match_slug/channel_slug" or "/match_slug/channel_slug" or "/match_slug#/channel_slug"
+function getRequestedRouteParts() {
+  const hashRaw = window.location.hash.replace(/^#\/?/, '').trim();
+  const pathRaw = (!window.location.pathname.startsWith('/api/'))
+    ? window.location.pathname.replace(/^\/|\/$/g, '').trim()
+    : '';
+  const queryRaw = (new URLSearchParams(window.location.search).get('match') || '').trim();
+
+  const hashParts = hashRaw ? hashRaw.split('/').map(p => p.trim()).filter(Boolean) : [];
+  const pathParts = pathRaw ? pathRaw.split('/').map(p => p.trim()).filter(Boolean) : [];
+  const queryParts = queryRaw ? queryRaw.split('/').map(p => p.trim()).filter(Boolean) : [];
+
+  if (hashParts.length >= 2) {
+    return { primarySlug: hashParts[0], channelSlug: hashParts[1] };
+  }
+  if (hashParts.length === 1) {
+    if (pathParts.length >= 1 && pathParts[0] !== hashParts[0]) {
+      return { primarySlug: pathParts[0], channelSlug: hashParts[0] };
+    }
+    return { primarySlug: hashParts[0], channelSlug: pathParts[1] || '' };
+  }
+  if (pathParts.length >= 1) {
+    return { primarySlug: pathParts[0], channelSlug: pathParts[1] || '' };
+  }
+  if (queryParts.length >= 1) {
+    return { primarySlug: queryParts[0], channelSlug: queryParts[1] || '' };
+  }
+  return { primarySlug: '', channelSlug: '' };
 }
 
 function handleDirectUrlRouting() {
-  const slug = getRequestedRouteSlug();
-  if (!slug) return;
-  const m = matches.find(x => getMatchSlug(x) === slug);
-  if (m) { openMatchById(m.id); return; }
+  const { primarySlug, channelSlug } = getRequestedRouteParts();
+  if (!primarySlug) return;
+
+  // 1. Match slug (e.g., sharjah_warriorz_vs_mi_emirates/sonu_willow_v5_bombay_server)
+  const m = matches.find(x => getMatchSlug(x) === primarySlug);
+  if (m) {
+    openMatchById(m.id, channelSlug);
+    return;
+  }
+
+  // 2. Live TV provider ("sony" or "iptv") with channelSlug
+  if ((primarySlug === 'sony' || primarySlug === 'iptv') && channelSlug) {
+    if (activeChannelProvider === primarySlug && channels && channels.length) {
+      const ch = channels.find(c => slugify(c.name) === channelSlug);
+      if (ch) playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
+    } else {
+      openPlaylist(primarySlug, channelSlug);
+    }
+    return;
+  }
+
+  // 3. Direct single channel slug match
+  if (primarySlug === slugify(individual.name)) {
+    playIndividual();
+    return;
+  }
   if (channels && channels.length) {
-    const ch = channels.find(c => slugify(c.name) === slug);
+    const ch = channels.find(c => slugify(c.name) === primarySlug);
     if (ch) playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
   }
 }
 
 window.addEventListener('hashchange', handleDirectUrlRouting);
 window.addEventListener('popstate', () => {
-  if (getRequestedRouteSlug()) handleDirectUrlRouting();
+  if (getRequestedRouteParts().primarySlug) handleDirectUrlRouting();
   else { closePlayer(); closeScoreboard(); }
 });
 
@@ -1571,24 +1615,26 @@ function renderAll() {
   bindRailScrollListeners();
 }
 
-function openMatchById(id) {
+function openMatchById(id, preferredChannelSlug = '') {
   let m = matches.find(x => x.id === id);
   if (!m) return;
   activeMatchObj = m;
-  updatePageUrl(getMatchSlug(m), `${m.home} vs ${m.away || ''}`);
+  const matchSlug = getMatchSlug(m);
+  const firstChannelSlug = preferredChannelSlug || (m.streams?.[0]?.name ? slugify(m.streams[0].name) : '');
+  updatePageUrl(matchSlug, `${m.home} vs ${m.away || ''}`, firstChannelSlug);
   const topScoreBtn = $('playerTopScoreBtn');
   if (topScoreBtn) {
     if (m.sport === 'cricket' && (m.cricbuzzMatchId || m.espnMatchId)) topScoreBtn.classList.remove('hidden');
     else topScoreBtn.classList.add('hidden');
   }
-  openPlayerModal(m.title, `${m.home} ${m.away ? 'vs ' + m.away : ''} • ${m.streams.length} Servers Available`, m.streams, true);
+  openPlayerModal(m.title, `${m.home} ${m.away ? 'vs ' + m.away : ''} • ${m.streams.length} Servers Available`, m.streams, true, matchSlug, firstChannelSlug);
 }
 
 function openScoreboardForActiveMatch() {
   if (activeMatchObj && (activeMatchObj.cricbuzzMatchId || activeMatchObj.espnMatchId)) openScoreboard(activeMatchObj);
 }
 
-function openPlayerModal(title, sub, streams, autoStartFirst = true) {
+function openPlayerModal(title, sub, streams, autoStartFirst = true, baseRouteSlug = '', preferredChannelSlug = '') {
   $('playerTitle').textContent = title;
   $('playerSub').textContent = sub;
   $('v-title').innerText = title;
@@ -1604,20 +1650,35 @@ function openPlayerModal(title, sub, streams, autoStartFirst = true) {
   }
 
   $('playerNotice').textContent = `${streams.length} Servers Unified & Migrated. First stream starts automatically; tap any server below to switch.`;
+  let targetBtn = null;
+
   streams.forEach((s, i) => {
+    const channelLabel = s.name || ('STREAM ' + (i + 1));
+    const channelSlug = slugify(channelLabel);
     let b = document.createElement('button');
     b.className = 'streamBtn';
     const fmt = (s.type === 'dash' || /\.mpd/i.test(s.rawUrl || s.url)) ? 'DASH' : 'HLS';
-    b.innerHTML = `<span>${esc(s.name || 'STREAM ' + (i + 1))}</span><span class="streamFormatBadge">${fmt}</span>`;
+    b.innerHTML = `<span>${esc(channelLabel)}</span><span class="streamFormatBadge">${fmt}</span>`;
     b.onclick = () => {
       document.querySelectorAll('.streamBtn').forEach(x => x.classList.remove('active'));
       b.classList.add('active');
-      startUniversalCustomPlayer(s.url || s.rawUrl, s.name || title, s.headers || {}, s.isSony === true);
+      if (baseRouteSlug) {
+        updatePageUrl(baseRouteSlug, `${title} • ${channelLabel}`, channelSlug);
+      }
+      startUniversalCustomPlayer(s.url || s.rawUrl, channelLabel, s.headers || {}, s.isSony === true);
     };
     list.appendChild(b);
+
+    if (preferredChannelSlug && channelSlug === preferredChannelSlug) {
+      targetBtn = b;
+    }
   });
 
-  if (autoStartFirst) list.firstChild?.click();
+  if (targetBtn) {
+    targetBtn.click();
+  } else if (autoStartFirst) {
+    list.firstChild?.click();
+  }
 }
 
 function formatTime(s) {
@@ -2258,7 +2319,7 @@ function toggleFavourite(favKey, ev) {
   renderChannels();
 }
 
-async function openPlaylist(which) {
+async function openPlaylist(which, autoPlayChannelSlug = '') {
   activeChannelProvider = which; activeGroup = 'All Channels';
   $('channelArea').classList.remove('hidden');
   $('channelTitle').textContent = which === 'sony' ? 'Sony Channels' : 'IPTV All Channels';
@@ -2273,6 +2334,14 @@ async function openPlaylist(which) {
     if (!channels.length) throw Error('No playable channels found in playlist.');
     renderChannels();
     $('channelStatus').textContent = `${channels.length} channels loaded • Playback active`;
+
+    if (autoPlayChannelSlug) {
+      const ch = channels.find(c => slugify(c.name) === autoPlayChannelSlug);
+      if (ch) {
+        playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
+        return;
+      }
+    }
     handleDirectUrlRouting();
   } catch (e) { $('channelGrid').innerHTML = `<div class="notice">Failed to load channels: ${esc(e.message)}</div>`; }
 }
@@ -2326,16 +2395,19 @@ function playChannelDirect(name, rawUrl, type) {
   const streamUrl = decodeURIComponent(rawUrl).trim();
   const isSony = activeChannelProvider === 'sony';
   activeMatchObj = null;
-  updatePageUrl(slugify(channelName), channelName);
+  const provSlug = activeChannelProvider || 'tv';
+  const chSlug = slugify(channelName);
+  updatePageUrl(provSlug, channelName, chSlug);
   $('playerTopScoreBtn')?.classList.add('hidden');
-  openPlayerModal(channelName, activeChannelProvider.toUpperCase() + ' • Live', [{ name: channelName, url: streamUrl, rawUrl: streamUrl, type: type || 'hls', isSony }], true);
+  openPlayerModal(channelName, provSlug.toUpperCase() + ' • Live', [{ name: channelName, url: streamUrl, rawUrl: streamUrl, type: type || 'hls', isSony }], true, provSlug, chSlug);
 }
 
 function playIndividual() {
   activeMatchObj = null;
-  updatePageUrl(slugify(individual.name), individual.name);
+  const indSlug = slugify(individual.name);
+  updatePageUrl(indSlug, individual.name, 'veto_intv_direct_hd');
   $('playerTopScoreBtn')?.classList.add('hidden');
-  openPlayerModal(individual.name, 'Veto Intv • Live Stream', [{ name: 'Veto Intv Direct HD', url: individual.url, rawUrl: individual.url, type: 'hls', isSony: false }], true);
+  openPlayerModal(individual.name, 'Veto Intv • Live Stream', [{ name: 'Veto Intv Direct HD', url: individual.url, rawUrl: individual.url, type: 'hls', isSony: false }], true, indSlug, 'veto_intv_direct_hd');
 }
 
 function openScoreboardById(id) {
