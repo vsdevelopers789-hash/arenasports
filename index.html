@@ -1339,34 +1339,54 @@ async function loadScoreboardFeeds() {
 
   for (const m of matches) {
     if (m.sport !== 'cricket') continue;
+
+    // 1. Always check Cricbuzz first
     let c = findBestCricketMatch(m, cricbuzzMatches);
     if (c) {
       m.scoreProvider = 'cricbuzz';
-      m.cricbuzzMatchId = c.id; m.cricbuzzMatch = c; m.cricbuzzSummary = cricbuzzSummary(c, m);
+      m.cricbuzzMatchId = c.id;
+      m.cricbuzzMatch = c;
+      m.cricbuzzSummary = cricbuzzSummary(c, m);
+
       const sameOrder = normTeam(c.home) === normTeam(m.home);
       const t1Str = formatTeamInningsScore(c.score?.team1Score);
       const t2Str = formatTeamInningsScore(c.score?.team2Score);
       m.score1 = sameOrder ? t1Str : t2Str;
       m.score2 = sameOrder ? t2Str : t1Str;
+
       if (c.state.toLowerCase().includes('progress') || c.state.toLowerCase() === 'live') m.status = 'live';
       else if (c.state.toLowerCase() === 'complete') m.status = 'finished';
-      if (c.date && (!m.date || (m.status === 'upcoming' && c.date.getTime() > Date.now() - 6 * 3600000))) m.date = c.date;
+
+      if (c.date && (!m.date || (m.status === 'upcoming' && c.date.getTime() > Date.now() - 6 * 3600000))) {
+        m.date = c.date;
+      }
       m.logo1 = resolveTeamOrCountryLogo(m.home, m.logo1);
       m.logo2 = resolveTeamOrCountryLogo(m.away, m.logo2);
+
+      // Do NOT fall back to ESPN when Cricbuzz already matched this fixture
       continue;
     }
 
+    // 2. Fallback to ESPN ONLY when match is not found on Cricbuzz
     let esp = findBestCricketMatch(m, espnMatches);
     if (esp) {
       m.scoreProvider = 'espn';
-      m.espnMatchId = esp.id; m.espnLeagueId = esp.leagueId; m.espnLink = esp.link || ''; m.espnMatch = esp;
+      m.espnMatchId = esp.id;
+      m.espnLeagueId = esp.leagueId;
+      m.espnLink = esp.link || '';
+      m.espnMatch = esp;
+
       const sameOrder = normTeam(esp.home) === normTeam(m.home);
       m.score1 = sameOrder ? esp.homeScore : esp.awayScore;
       m.score2 = sameOrder ? esp.awayScore : esp.homeScore;
       m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
+
       if (esp.state === 'live') m.status = 'live';
       else if (esp.state === 'finished') m.status = 'finished';
-      if (esp.date && (!m.date || (m.status === 'upcoming' && esp.date.getTime() > Date.now() - 6 * 3600000))) m.date = esp.date;
+
+      if (esp.date && (!m.date || (m.status === 'upcoming' && esp.date.getTime() > Date.now() - 6 * 3600000))) {
+        m.date = esp.date;
+      }
       m.logo1 = resolveTeamOrCountryLogo(m.home, sameOrder ? esp.team1Logo : esp.team2Logo);
       m.logo2 = resolveTeamOrCountryLogo(m.away, sameOrder ? esp.team2Logo : esp.team1Logo);
     }
