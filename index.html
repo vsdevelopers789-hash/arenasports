@@ -3228,17 +3228,20 @@ function formatCricbuzzCommText(rawTxt, formatList) {
 
 function extractCommentaryRows(payload) {
   if (!payload || typeof payload !== 'object') return [];
-  if (Array.isArray(payload.commentaryList) && payload.commentaryList.length > 0) return payload.commentaryList;
-  if (Array.isArray(payload.commentary) && payload.commentary.length > 0) return payload.commentary;
   const lines = [];
+  if (Array.isArray(payload.commentaryList) && payload.commentaryList.length > 0) {
+    lines.push(...payload.commentaryList);
+  }
+  if (Array.isArray(payload.commentary) && payload.commentary.length > 0) {
+    lines.push(...payload.commentary);
+  }
   const blocks = Array.isArray(payload.commentaryPacketList) ? payload.commentaryPacketList : [];
   blocks.forEach(pkt => {
     const items = pkt?.commentaryList || pkt?.commList || [];
-    if (Array.isArray(items)) items.forEach(it => lines.push(it));
+    if (Array.isArray(items)) lines.push(...items);
   });
   return lines;
 }
-
 function parseBallByBallLine(rawText) {
   const clean = String(rawText || '').replace(/\s+/g, ' ').trim();
   const match = clean.match(/^([A-Za-z][A-Za-z\s.'-]+?)\s+to\s+([A-Za-z][A-Za-z\s.'-]+?)(?:,|\s+–|\s+-|$)(.*)$/i);
