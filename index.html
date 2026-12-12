@@ -2806,6 +2806,13 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
   return { battingTeam, batters, bowlers };
 }
 
+function syncScoreToMatchCard(m, s1, s2) {
+  if (!m) return;
+  if (s1) m.score1 = s1;
+  if (s2) m.score2 = s2;
+  renderAll();
+}
+
 function renderScorecard() {
   const m = scoreCurrentMatch;
   if (!m) return;
@@ -2849,6 +2856,17 @@ function renderScorecard() {
       if (s1) team1Scores.push(s1);
       if (s2) team2Scores.push(s2);
     }
+    if ((!team1Scores.length || !team2Scores.length) && espnInnings.length) {
+      espnInnings.forEach(inn => {
+        const scStr = inn.runs !== '' ? `${inn.runs}${inn.wickets !== '' ? '/' + inn.wickets : ''}${inn.overs !== '' ? ` (${inn.overs} ov)` : ''}` : '';
+        if (!scStr) return;
+        const innNorm = normTeam(inn.title);
+        const hNorm = normTeam(m.home);
+        const aNorm = normTeam(m.away);
+        if (hNorm && innNorm.includes(hNorm) && !team1Scores.includes(scStr)) team1Scores.push(scStr);
+        else if (aNorm && innNorm.includes(aNorm) && !team2Scores.includes(scStr)) team2Scores.push(scStr);
+      });
+    }
   } else {
     if (Array.isArray(cards) && cards.length) {
       cards.forEach(inn => {
@@ -2877,8 +2895,18 @@ function renderScorecard() {
 
   let team1ScoreText = team1Scores.join(' & ');
   let team2ScoreText = team2Scores.join(' & ');
-  m.score1 = team1ScoreText;
-  m.score2 = team2ScoreText;
+
+  // Fallback to summary cards if innings array didn't populate one side
+  if (!team1ScoreText && d?.header?.competitions?.[0]?.competitors) {
+    const hComp = d.header.competitions[0].competitors.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.home));
+    if (hComp?.score) team1ScoreText = String(hComp.score);
+  }
+  if (!team2ScoreText && d?.header?.competitions?.[0]?.competitors) {
+    const aComp = d.header.competitions[0].competitors.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.away));
+    if (aComp?.score) team2ScoreText = String(aComp.score);
+  }
+
+  syncScoreToMatchCard(m, team1ScoreText, team2ScoreText);
 
   const crease = isLive ? extractLiveCreaseInfo(isEspn, cards, scoreMiniData, espnInnings, d) : { battingTeam: '', batters: [], bowlers: [] };
   let homeIsBatting = false, awayIsBatting = false;
@@ -3004,7 +3032,6 @@ function renderScorecard() {
       html += '<div class="notice">Detailed innings scorecard is not yet published for this match.</div>';
     }
     $('scoreContent').innerHTML = html;
-	
     return;
   }
 
@@ -3018,12 +3045,8 @@ function renderScorecard() {
         <div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead><tbody>${bowlers.map(b => `<tr><td>${esc(b.bowlName || b.name || '')}</td><td>${esc(b.overs ?? '')}</td><td>${esc(b.maiden ?? '')}</td><td>${esc(b.runs ?? '')}</td><td>${esc(b.wickets ?? '')}</td><td>${esc(b.economy ?? '')}</td></tr>`).join('')}</tbody></table></div>
       </section>`;
   });
-  m.score1 = team1ScoreText;
-  m.score2 = team2ScoreText;
   $('scoreContent').innerHTML = html;
-  renderAll();
 }
-
 async function refreshScoreMini() {
   if (!scoreCurrentMatch) return;
   if (scoreCurrentMatch.scoreProvider === 'espn') {
