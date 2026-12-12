@@ -1328,6 +1328,58 @@ function cricbuzzSummary(c, m) {
 }
 
 // Strict Cricbuzz-first priority: never fall back to ESPN when Cricbuzz has the match
+function applyScoreWithoutWiping(m, nextS1, nextS2) {
+  const s1 = String(nextS1 || '').trim();
+  const s2 = String(nextS2 || '').trim();
+  if (s1) m.score1 = s1;
+  if (s2) m.score2 = s2;
+  if (m.score1 || m.score2) {
+    m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
+  }
+}
+
+async function hydrateMissingLiveCardScores(liveCricketList) {
+  const targets = liveCricketList.filter(m => !m.score1 && !m.score2 && (m.cricbuzzMatchId || m.espnMatchId)).slice(0, 6);
+  if (!targets.length) return;
+
+  await Promise.allSettled(targets.map(async m => {
+    try {
+      if (m.scoreProvider === 'espn' && m.espnMatchId) {
+        const lId = m.espnLeagueId ? `&leagueId=${encodeURIComponent(m.espnLeagueId)}` : '';
+        const linkParam = m.espnLink ? `&link=${encodeURIComponent(m.espnLink)}` : '';
+        const r = await fetch(`${WORKER}/api/cricket/espn/scorecard?id=${encodeURIComponent(m.espnMatchId)}${lId}${linkParam}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json();
+        const comps = d?.header?.competitions?.[0]?.competitors || [];
+        const hComp = comps.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.home));
+        const aComp = comps.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.away));
+        applyScoreWithoutWiping(m, hComp?.score, aComp?.score);
+      } else if (m.cricbuzzMatchId) {
+        const r = await fetch(`${WORKER}/api/cricket/scorecard?id=${encodeURIComponent(m.cricbuzzMatchId)}`, { cache: 'no-store' });
+        if (!r.ok) return;
+        const d = await r.json();
+        const cards = d?.scoreCard || d?.scorecard || d?.scoreCardData || [];
+        let s1Arr = [], s2Arr = [];
+        if (Array.isArray(cards)) {
+          cards.forEach(inn => {
+            const bat = inn.batTeamDetails || inn.battingTeamDetails || {}, sd = inn.scoreDetails || {};
+            const tName = bat.batTeamName || bat.teamName || sd.batTeamName || '';
+            const runs = sd.runs ?? inn.runs;
+            const wickets = sd.wickets ?? inn.wickets ?? 0;
+            const overs = sd.overs ?? inn.overs;
+            if (runs !== undefined && runs !== null) {
+              const fmt = `${runs}/${wickets}${overs !== undefined ? ` (${overs} ov)` : ''}`;
+              if (normTeam(tName) === normTeam(m.home)) s1Arr.push(fmt);
+              else if (normTeam(tName) === normTeam(m.away)) s2Arr.push(fmt);
+            }
+          });
+        }
+        applyScoreWithoutWiping(m, s1Arr.join(' & '), s2Arr.join(' & '));
+      }
+    } catch (_) {}
+  }));
+}
+
 async function loadScoreboardFeeds() {
   const [cbRes, espnRes] = await Promise.allSettled([
     fetch(WORKER + '/api/cricket/home', { cache: 'no-store' }),
@@ -1355,13 +1407,12 @@ async function loadScoreboardFeeds() {
       m.espnMatch = null;
       m.cricbuzzMatchId = c.id;
       m.cricbuzzMatch = c;
-      m.cricbuzzSummary = cricbuzzSummary(c, m);
+      m.cricbuzzSummary = cricbuzzSummary(c, m) || m.cricbuzzSummary;
 
       const sameOrder = normTeam(c.home) === normTeam(m.home);
       const t1Str = formatTeamInningsScore(c.score?.team1Score);
       const t2Str = formatTeamInningsScore(c.score?.team2Score);
-      m.score1 = sameOrder ? t1Str : t2Str;
-      m.score2 = sameOrder ? t2Str : t1Str;
+      applyScoreWithoutWiping(m, sameOrder ? t1Str : t2Str, sameOrder ? t2Str : t1Str);
 
       if (c.state.toLowerCase().includes('progress') || c.state.toLowerCase() === 'live') m.status = 'live';
       else if (c.state.toLowerCase() === 'complete') m.status = 'finished';
@@ -1386,9 +1437,7 @@ async function loadScoreboardFeeds() {
       m.espnMatch = esp;
 
       const sameOrder = normTeam(esp.home) === normTeam(m.home);
-      m.score1 = sameOrder ? esp.homeScore : esp.awayScore;
-      m.score2 = sameOrder ? esp.awayScore : esp.homeScore;
-      m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
+      applyScoreWithoutWiping(m, sameOrder ? esp.homeScore : esp.awayScore, sameOrder ? esp.awayScore : esp.homeScore);
 
       if (esp.state === 'live') m.status = 'live';
       else if (esp.state === 'finished') m.status = 'finished';
@@ -1400,6 +1449,10 @@ async function loadScoreboardFeeds() {
       m.logo2 = resolveTeamOrCountryLogo(m.away, sameOrder ? esp.team2Logo : esp.team1Logo);
     }
   }
+
+  const liveCricket = matches.filter(m => m.sport === 'cricket' && m.status === 'live');
+  await hydrateMissingLiveCardScores(liveCricket);
+  if (typeof renderAll === 'function') renderAll();
 }
 
 async function autoRefreshLiveCardScores() {
@@ -1510,7 +1563,16 @@ window.addEventListener('popstate', () => {
 });
 
 function getTeamDisplayScores(m) {
-  return { s1: String(m.score1 || '').trim(), s2: String(m.score2 || '').trim() };
+  let s1 = String(m.score1 || '').trim();
+  let s2 = String(m.score2 || '').trim();
+
+  // If s1 or s2 is missing but cricbuzzSummary has parts, parse them cleanly
+  if ((!s1 || !s2) && m.cricbuzzSummary) {
+    const parts = String(m.cricbuzzSummary).split(/\s*•\s*/).map(x => x.trim()).filter(Boolean);
+    if (!s1 && parts[0]) s1 = parts[0];
+    if (!s2 && parts[1]) s2 = parts[1];
+  }
+  return { s1, s2 };
 }
 
 function matchCard(m) {
@@ -2808,8 +2870,16 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
 
 function syncScoreToMatchCard(m, s1, s2) {
   if (!m) return;
-  if (s1) m.score1 = s1;
-  if (s2) m.score2 = s2;
+  const clean1 = String(s1 || '').trim();
+  const clean2 = String(s2 || '').trim();
+
+  // Preserve previously fetched non-empty scores so polling never wipes them out
+  if (clean1) m.score1 = clean1;
+  if (clean2) m.score2 = clean2;
+
+  if (m.score1 || m.score2) {
+    m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
+  }
   renderAll();
 }
 
