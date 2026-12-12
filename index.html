@@ -2638,25 +2638,41 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (isDash) {
     if (typeof shaka === 'undefined' || !shaka.Player.isBrowserSupported()) {
       clearTimeout(warmupTimer);
-      if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = 'MPEG-DASH player not supported.'; }
+      if (loader) {
+        loader.style.display = 'flex';
+        loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
+        loader.querySelector('.player-loading-text').textContent = 'MPEG-DASH player not supported.';
+      }
       return;
     }
     try {
       const player = new shaka.Player(video);
       window.activeShakaInstance = player;
-      player.getNetworkingEngine().registerRequestFilter((type, request) => { request.headers['Referer'] = 'https://www.amazon.com/'; request.headers['Origin'] = 'https://www.amazon.com'; });
+      player.getNetworkingEngine().registerRequestFilter((type, request) => {
+        request.headers['Referer'] = 'https://www.amazon.com/';
+        request.headers['Origin'] = 'https://www.amazon.com';
+      });
       const config = {
-        abr: { enabled: true, defaultBandwidthEstimate: 220000, minHeight: 144, maxHeight: 240 },
-        streaming: { bufferingGoal: 15, rebufferingGoal: 2, bufferBehind: 30, jumpLargeGaps: true, retryParameters: { maxAttempts: 5, baseDelay: 500, backoffFactor: 1.5 } }
+        abr: { enabled: true, defaultBandwidthEstimate: 220000 },
+        streaming: {
+          bufferingGoal: 15,
+          rebufferingGoal: 2,
+          bufferBehind: 30,
+          jumpLargeGaps: true,
+          retryParameters: { maxAttempts: 5, baseDelay: 500, backoffFactor: 1.5 }
+        }
       };
       if (Object.keys(clearKeys).length > 0) config.drm = { clearKeys };
       player.configure(config);
       player.addEventListener('error', e => {
         const code = e.detail?.code;
-        if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-        if (code === 6012 || code === 3016) {
+        if (code === 6012 || code === 3016 || code === 1001) {
           clearTimeout(warmupTimer);
-          if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = `DASH playback error (${code}). Check DRM keys.`; }
+          if (loader) {
+            loader.style.display = 'flex';
+            loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
+            loader.querySelector('.player-loading-text').textContent = `DASH playback error (${code}). Check stream/DRM keys.`;
+          }
         }
       });
       await player.load(cleanUrl);
@@ -2664,7 +2680,11 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
     } catch (err) {
       clearTimeout(warmupTimer);
-      if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = `DASH load failed: ${err.message}`; }
+      if (loader) {
+        loader.style.display = 'flex';
+        loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
+        loader.querySelector('.player-loading-text').textContent = `DASH load failed: ${err.message}`;
+      }
     }
     return;
   }
