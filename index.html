@@ -3097,23 +3097,27 @@ function resolveAndSortCreaseBatters(battersList, commRows, starList = []) {
 
 function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
   let battingTeam = '', batters = [], bowlers = [];
-  const latestComm = !isEspn ? getLatestCreaseFromCommentary(scoreCommRows) : { bowler: '', striker: '' };
 
   if (!isEspn) {
+    // 1. Primary: Cricbuzz live mini / crease players shown at the top
     if (mini && (mini.batsmanStriker || mini.batsmanNonStriker || mini.bowlerStriker)) {
       battingTeam = mini.batTeam?.teamName || mini.batTeamName || '';
+
       if (mini.batsmanStriker?.batName) {
         const cleanS = String(mini.batsmanStriker.batName).replace(/\*+$/, '').trim();
-        batters.push({
-          name: cleanS,
-          runs: mini.batsmanStriker.batRuns ?? mini.batsmanStriker.runs ?? 0,
-          balls: mini.batsmanStriker.batBalls ?? mini.batsmanStriker.balls ?? 0,
-          onStrike: true
-        });
+        if (isLikelyRealPlayerName(cleanS)) {
+          batters.push({
+            name: cleanS,
+            runs: mini.batsmanStriker.batRuns ?? mini.batsmanStriker.runs ?? 0,
+            balls: mini.batsmanStriker.batBalls ?? mini.batsmanStriker.balls ?? 0,
+            onStrike: true
+          });
+        }
       }
+
       if (mini.batsmanNonStriker?.batName) {
         const cleanNS = String(mini.batsmanNonStriker.batName).replace(/\*+$/, '').trim();
-        if (cleanNS.toLowerCase() !== (batters[0]?.name || '').toLowerCase()) {
+        if (isLikelyRealPlayerName(cleanNS) && cleanNS.toLowerCase() !== (batters[0]?.name || '').toLowerCase()) {
           batters.push({
             name: cleanNS,
             runs: mini.batsmanNonStriker.batRuns ?? mini.batsmanNonStriker.runs ?? 0,
@@ -3124,18 +3128,22 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
       }
 
       if (mini.bowlerStriker?.bowlName) {
-        const activeBowlerObj = {
-          name: String(mini.bowlerStriker.bowlName).replace(/\*+$/, '').trim(),
-          overs: mini.bowlerStriker.bowlOvs ?? mini.bowlerStriker.overs ?? 0,
-          runs: mini.bowlerStriker.bowlRuns ?? mini.bowlerStriker.runs ?? 0,
-          wickets: mini.bowlerStriker.bowlWkts ?? mini.bowlerStriker.wickets ?? 0,
-          onStrike: true
-        };
-        lastLockedBowler = activeBowlerObj;
-        bowlers.push(activeBowlerObj);
+        const cleanBw = String(mini.bowlerStriker.bowlName).replace(/\*+$/, '').trim();
+        if (isLikelyRealPlayerName(cleanBw)) {
+          const activeBowlerObj = {
+            name: cleanBw,
+            overs: mini.bowlerStriker.bowlOvs ?? mini.bowlerStriker.overs ?? 0,
+            runs: mini.bowlerStriker.bowlRuns ?? mini.bowlerStriker.runs ?? 0,
+            wickets: mini.bowlerStriker.bowlWkts ?? mini.bowlerStriker.wickets ?? 0,
+            onStrike: true
+          };
+          lastLockedBowler = activeBowlerObj;
+          bowlers.push(activeBowlerObj);
+        }
       }
     }
 
+    // 2. Fallback from active innings scorecard if mini lacks batters/bowlers
     if (Array.isArray(cards) && cards.length) {
       const latestInn = cards[cards.length - 1];
       const bat = latestInn.batTeamDetails || latestInn.battingTeamDetails || {};
@@ -3148,6 +3156,7 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
         notOutBats.slice(0, 2).forEach((b, idx) => {
           const rawN = String(b.batName || b.name || '').trim();
           const cleanN = rawN.replace(/\*+$/, '').trim();
+          if (!isLikelyRealPlayerName(cleanN)) return;
           const hasStar = rawN.endsWith('*') || isNameInStarList(cleanN, scoreStarNames) || idx === 0;
           batters.push({
             name: cleanN,
@@ -3160,75 +3169,44 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
 
       if (!bowlers.length) {
         const allBowls = Object.values(bowl.bowlersData || latestInn.bowlersData || {});
-        let activeBw = null;
-
-        if (latestComm.bowler && allBowls.length) {
-          const cbLow = latestComm.bowler.toLowerCase();
-          const cbLast = cbLow.split(/\s+/).pop();
-          activeBw = allBowls.find(bw => {
-            const bn = String(bw.bowlName || bw.name || '').toLowerCase();
-            return bn.includes(cbLow) || cbLow.includes(bn) || (cbLast && cbLast.length >= 4 && bn.includes(cbLast));
-          });
-        }
-
-        if (!activeBw && allBowls.length) {
-          activeBw = allBowls.find(bw => {
+        if (allBowls.length) {
+          const activeBw = allBowls.find(bw => {
             const rawB = String(bw.bowlName || bw.name || '').trim();
             return rawB.endsWith('*') || isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames);
           }) || allBowls[allBowls.length - 1];
+
+          const cleanBw = String(activeBw?.bowlName || activeBw?.name || '').replace(/\*+$/, '').trim();
+          if (activeBw && isLikelyRealPlayerName(cleanBw)) {
+            bowlers = [{
+              name: cleanBw,
+              overs: activeBw.overs ?? 0,
+              runs: activeBw.runs ?? 0,
+              wickets: activeBw.wickets ?? 0,
+              onStrike: true
+            }];
+          }
         }
-
-        if (activeBw) {
-          bowlers = [{
-            name: String(activeBw.bowlName || activeBw.name || '').replace(/\*+$/, '').trim(),
-            overs: activeBw.overs ?? 0,
-            runs: activeBw.runs ?? 0,
-            wickets: activeBw.wickets ?? 0,
-            onStrike: true
-          }];
-        } else if (latestComm.bowler) {
-          bowlers = [{ name: latestComm.bowler, overs: '', runs: '', wickets: '', onStrike: true, isCommOnly: true }];
-        }
       }
     }
 
-    if (latestComm.bowler) {
-      const commBwLow = latestComm.bowler.toLowerCase();
-      if (!bowlers.length || (!bowlers[0].name.toLowerCase().includes(commBwLow) && !commBwLow.includes(bowlers[0].name.toLowerCase()))) {
-        bowlers = [{ name: latestComm.bowler, overs: bowlers[0]?.overs ?? '', runs: bowlers[0]?.runs ?? '', wickets: bowlers[0]?.wickets ?? '', onStrike: true, isCommOnly: !bowlers[0]?.overs && bowlers[0]?.overs !== 0 }];
-      }
-    }
-
-    if (latestComm.striker && batters.length) {
-      const stLow = latestComm.striker.toLowerCase();
-      const stLast = stLow.split(/\s+/).pop();
-      const matchedIdx = batters.findIndex(b => {
-        const bn = b.name.toLowerCase();
-        return bn.includes(stLow) || stLow.includes(bn) || (stLast && stLast.length >= 3 && bn.includes(stLast));
-      });
-      if (matchedIdx !== -1) {
-        batters.forEach((b, i) => { b.onStrike = (i === matchedIdx); });
-      }
-    }
-
-    batters = resolveAndSortCreaseBatters(batters, scoreCommRows, scoreStarNames);
+    batters = resolveAndSortCreaseBatters(batters, [], scoreStarNames);
   } else {
     const centre = espnData?.centre || espnData?._nextData?.centre || {};
-    const espnCommItems = espnData?.commentary?.items || espnData?._nextData?.commentary?.items || [];
-
     if (Array.isArray(centre.batting) && centre.batting.length) {
       centre.batting.slice(0, 2).forEach((b, idx) => {
         const rawN = String(b.player?.knownAs || b.player?.longName || b.name || '').trim();
+        const cleanN = rawN.replace(/\*+$/, '').trim();
+        if (!isLikelyRealPlayerName(cleanN)) return;
         const isStrk = b.onStrike !== undefined ? Boolean(b.onStrike) : (rawN.endsWith('*') || idx === 0);
-        batters.push({ name: rawN.replace(/\*+$/, '').trim(), runs: b.runs ?? 0, balls: b.balls ?? 0, onStrike: isStrk });
+        batters.push({ name: cleanN, runs: b.runs ?? 0, balls: b.balls ?? 0, onStrike: isStrk });
       });
     }
     if (Array.isArray(centre.bowling) && centre.bowling.length) {
       const bw = centre.bowling[0];
-      const rawBwName = String(bw.player?.knownAs || bw.player?.longName || bw.name || '').trim();
-      if (rawBwName) {
+      const cleanBw = String(bw.player?.knownAs || bw.player?.longName || bw.name || '').replace(/\*+$/, '').trim();
+      if (isLikelyRealPlayerName(cleanBw)) {
         bowlers.push({
-          name: rawBwName.replace(/\*+$/, '').trim(),
+          name: cleanBw,
           overs: bw.overs ?? 0,
           runs: bw.conceded ?? bw.runs ?? 0,
           wickets: bw.wickets ?? 0,
@@ -3244,8 +3222,10 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
         const notOut = latestInn.bats.filter(b => b.isNotOut);
         notOut.slice(0, 2).forEach((b, idx) => {
           const rawN = String(b.name || '').trim();
+          const cleanN = rawN.replace(/\*+$/, '').trim();
+          if (!isLikelyRealPlayerName(cleanN)) return;
           batters.push({
-            name: rawN.replace(/\*+$/, '').trim(),
+            name: cleanN,
             runs: b.runs,
             balls: b.balls,
             onStrike: rawN.endsWith('*') || b.isStriker === true || idx === 0
@@ -3254,9 +3234,10 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
       }
       if (!bowlers.length && latestInn.bowlers.length) {
         const bw = latestInn.bowlers.find(x => String(x.name || '').trim().endsWith('*')) || latestInn.bowlers[latestInn.bowlers.length - 1];
-        if (bw) {
+        const cleanBw = String(bw?.name || '').replace(/\*+$/, '').trim();
+        if (bw && isLikelyRealPlayerName(cleanBw)) {
           bowlers.push({
-            name: String(bw.name || '').replace(/\*+$/, '').trim(),
+            name: cleanBw,
             overs: bw.overs,
             runs: bw.runs ?? 0,
             wickets: bw.wickets,
@@ -3266,13 +3247,11 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
       }
     }
 
-    const mappedEspnComm = espnCommItems.map(it => ({ commText: it.title || it.text || '' }));
-    batters = resolveAndSortCreaseBatters(batters, mappedEspnComm, []);
+    batters = resolveAndSortCreaseBatters(batters, [], []);
   }
 
   return { battingTeam, batters, bowlers };
 }
-
 function syncScoreToMatchCard(m, s1, s2) {
   if (!m) return;
   const clean1 = String(s1 || '').trim();
@@ -3606,13 +3585,32 @@ function extractCommentaryRows(payload) {
   return lines;
 }
 
+function isLikelyRealPlayerName(rawName) {
+  const s = String(rawName || '').replace(/\*+$/, '').trim();
+  if (!s || s.length < 3 || s.length > 36) return false;
+  if (/^(we'?re|we\s+are|they'?re|they\s+are|it'?s|he'?s|she'?s|that'?s|here\s+is|there\s+is|going|coming|looking|back|over|ball|run|runs|wicket|wickets|out|not\s+out|third\s+umpire|drs|review|toss|drinks|lunch|tea|stumps|innings|match|target|need|require|required|win|won|lost|draw|tied)\b/i.test(s)) {
+    return false;
+  }
+  const words = s.split(/\s+/).filter(Boolean);
+  if (words.length > 4) return false;
+  // Most real player names start with capital letters and contain letters/dots/hyphens/apostrophes
+  return /^[A-Z][A-Za-z.'-]*(?:\s+[A-Za-z.'-]+){0,3}$/.test(s);
+}
+
 function parseBallByBallLine(rawText) {
   const clean = String(rawText || '').replace(/\s+/g, ' ').trim();
-  const match = clean.match(/^([A-Za-z][A-Za-z\s.'-]+?)\s+to\s+([A-Za-z][A-Za-z\s.'-]+?)(?:,|\s+–|\s+-|$)(.*)$/i);
+  const match = clean.match(/^([A-Z][A-Za-z.'-]+(?:\s+[A-Za-z.'-]+){0,2})\s+to\s+([A-Z][A-Za-z.'-]+(?:\s+[A-Za-z.'-]+){0,2})(?:,|\s+–|\s+-|\s*:|$)(.*)$/);
   if (!match) return { bowler: '', batter: '', detail: clean };
+
+  const bowler = match[1].trim();
+  const batter = match[2].trim();
+  if (!isLikelyRealPlayerName(bowler) || !isLikelyRealPlayerName(batter)) {
+    return { bowler: '', batter: '', detail: clean };
+  }
+
   return {
-    bowler: match[1].trim(),
-    batter: match[2].trim(),
+    bowler,
+    batter,
     detail: clean
   };
 }
