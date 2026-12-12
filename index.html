@@ -1380,26 +1380,39 @@ async function hydrateMissingLiveCardScores(liveCricketList) {
   }));
 }
 
+const delayMs = ms => new Promise(resolve => setTimeout(resolve, ms));
+let activeCommSubTab = 'preview';
+const commCacheByMatch = new Map();
+
 async function loadScoreboardFeeds() {
-  const [cbRes, espnRes] = await Promise.allSettled([
-    fetch(WORKER + '/api/cricket/home', { cache: 'no-store' }),
-    fetch(WORKER + '/api/cricket/espn', { cache: 'no-store' })
+  const cbPromise = fetch(WORKER + '/api/cricket/home', { cache: 'no-store' })
+    .then(async r => (r.ok ? parseCricbuzzHome(await r.json()) : []))
+    .catch(() => []);
+
+  const espnPromise = fetch(WORKER + '/api/cricket/espn', { cache: 'no-store' })
+    .then(async r => (r.ok ? parseEspnCricketHeader(await r.json()) : []))
+    .catch(() => []);
+
+  // Give Cricbuzz a short grace window so delayed Cricbuzz responses are not prematurely overridden by ESPN
+  const cbSettled = await Promise.race([
+    cbPromise.then(list => ({ done: true, list })),
+    delayMs(2200).then(() => ({ done: false, list: null }))
   ]);
 
-  cricbuzzMatches = [];
-  espnMatches = [];
+  let cbList = cbSettled.done ? cbSettled.list : [];
+  let espList = await espnPromise;
 
-  if (cbRes.status === 'fulfilled' && cbRes.value.ok) {
-    try { cricbuzzMatches = parseCricbuzzHome(await cbRes.value.json()); } catch (_) {}
+  if (!cbSettled.done) {
+    cbList = await cbPromise;
   }
-  if (espnRes.status === 'fulfilled' && espnRes.value.ok) {
-    try { espnMatches = parseEspnCricketHeader(await espnRes.value.json()); } catch (_) {}
-  }
+
+  cricbuzzMatches = cbList;
+  espnMatches = espList;
 
   for (const m of matches) {
     if (m.sport !== 'cricket') continue;
 
-    // 1. Always check Cricbuzz first
+    // 1. Check Cricbuzz first
     let c = findBestCricketMatch(m, cricbuzzMatches);
     if (c) {
       m.scoreProvider = 'cricbuzz';
@@ -1407,12 +1420,15 @@ async function loadScoreboardFeeds() {
       m.espnMatch = null;
       m.cricbuzzMatchId = c.id;
       m.cricbuzzMatch = c;
-      m.cricbuzzSummary = cricbuzzSummary(c, m) || m.cricbuzzSummary;
 
       const sameOrder = normTeam(c.home) === normTeam(m.home);
       const t1Str = formatTeamInningsScore(c.score?.team1Score);
       const t2Str = formatTeamInningsScore(c.score?.team2Score);
-      applyScoreWithoutWiping(m, sameOrder ? t1Str : t2Str, sameOrder ? t2Str : t1Str);
+      const nextS1 = sameOrder ? t1Str : t2Str;
+      const nextS2 = sameOrder ? t2Str : t1Str;
+      if (nextS1) m.score1 = nextS1;
+      if (nextS2) m.score2 = nextS2;
+      m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ') || cricbuzzSummary(c, m);
 
       if (c.state.toLowerCase().includes('progress') || c.state.toLowerCase() === 'live') m.status = 'live';
       else if (c.state.toLowerCase() === 'complete') m.status = 'finished';
@@ -1425,7 +1441,20 @@ async function loadScoreboardFeeds() {
       continue;
     }
 
-    // 2. Fallback to ESPN ONLY when match is NOT found on Cricbuzz
+    // 2. If Cricbuzz had delayed fetch, wait briefly once more before falling back to ESPN
+    if (!cbSettled.done && !cricbuzzMatches.length) {
+      await delayMs(400);
+      c = findBestCricketMatch(m, cricbuzzMatches);
+      if (c) {
+        m.scoreProvider = 'cricbuzz';
+        m.espnMatchId = null;
+        m.cricbuzzMatchId = c.id;
+        m.cricbuzzMatch = c;
+        continue;
+      }
+    }
+
+    // 3. Fallback to ESPN (instant when match is only on ESPN)
     let esp = findBestCricketMatch(m, espnMatches);
     if (esp) {
       m.scoreProvider = 'espn';
@@ -1437,7 +1466,11 @@ async function loadScoreboardFeeds() {
       m.espnMatch = esp;
 
       const sameOrder = normTeam(esp.home) === normTeam(m.home);
-      applyScoreWithoutWiping(m, sameOrder ? esp.homeScore : esp.awayScore, sameOrder ? esp.awayScore : esp.homeScore);
+      const nextS1 = sameOrder ? esp.homeScore : esp.awayScore;
+      const nextS2 = sameOrder ? esp.awayScore : esp.homeScore;
+      if (nextS1) m.score1 = nextS1;
+      if (nextS2) m.score2 = nextS2;
+      m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
 
       if (esp.state === 'live') m.status = 'live';
       else if (esp.state === 'finished') m.status = 'finished';
@@ -1450,11 +1483,13 @@ async function loadScoreboardFeeds() {
     }
   }
 
-  const liveCricket = matches.filter(m => m.sport === 'cricket' && m.status === 'live');
-  await hydrateMissingLiveCardScores(liveCricket);
   if (typeof renderAll === 'function') renderAll();
 }
 
+function setCommSubTab(subKey) {
+  activeCommSubTab = subKey;
+  loadCommentary(false);
+}
 async function autoRefreshLiveCardScores() {
   if (!matches.length) return;
   try { await loadScoreboardFeeds(); renderAll(); } catch (_) {}
@@ -3335,18 +3370,49 @@ async function loadCommentary(silentRefresh = false) {
   const m = scoreCurrentMatch;
   if (!m) return;
 
-  if (m.scoreProvider === 'espn') {
-    if (!silentRefresh) $('scoreContent').innerHTML = '<div class="notice">Loading ESPN ball-by-ball commentary…</div>';
-    try {
-      const lId = m.espnLeagueId ? `&leagueId=${encodeURIComponent(m.espnLeagueId)}` : '';
-      const linkParam = m.espnLink ? `&link=${encodeURIComponent(m.espnLink)}` : '';
-      const r = await fetch(`${WORKER}/api/cricket/espn/scorecard?id=${encodeURIComponent(m.espnMatchId)}${lId}${linkParam}`, { cache: 'no-store' });
-      const d = await r.json();
-      const nd = d?._nextData || {};
-      const items = d?.commentary?.items || nd?.commentary?.items || nd?.commentary?.innings?.[0]?.items || d?.playByPlay?.items || nd?.playByPlay?.items || d?.plays || [];
+  const t1Label = `${cleanTeamNameOnly(m.home) || m.home || 'Team 1'} Innings`;
+  const t2Label = `${cleanTeamNameOnly(m.away) || m.away || 'Team 2'} Innings`;
 
-      if (Array.isArray(items) && items.length) {
-        $('scoreContent').innerHTML = items.slice(0, 120).map(it => {
+  const subTabsBarHtml = `
+    <div class="filters" id="commSubTabs" style="margin-bottom:14px">
+      <button class="filter ${activeCommSubTab === 'preview' ? 'active' : ''}" onclick="setCommSubTab('preview')">Preview</button>
+      <button class="filter ${activeCommSubTab === 'inn1' ? 'active' : ''}" onclick="setCommSubTab('inn1')">${esc(t1Label)}</button>
+      <button class="filter ${activeCommSubTab === 'inn2' ? 'active' : ''}" onclick="setCommSubTab('inn2')">${esc(t2Label)}</button>
+    </div>`;
+
+  if (m.scoreProvider === 'espn') {
+    const cacheKey = `espn_${m.espnMatchId}`;
+    let d = commCacheByMatch.get(cacheKey);
+    if (!d) {
+      if (!silentRefresh) $('scoreContent').innerHTML = subTabsBarHtml + '<div class="notice">Loading ESPN commentary…</div>';
+      try {
+        const lId = m.espnLeagueId ? `&leagueId=${encodeURIComponent(m.espnLeagueId)}` : '';
+        const linkParam = m.espnLink ? `&link=${encodeURIComponent(m.espnLink)}` : '';
+        const r = await fetch(`${WORKER}/api/cricket/espn/scorecard?id=${encodeURIComponent(m.espnMatchId)}${lId}${linkParam}`, { cache: 'no-store' });
+        d = await r.json();
+        commCacheByMatch.set(cacheKey, d);
+      } catch (e) {
+        if (!silentRefresh) $('scoreContent').innerHTML = subTabsBarHtml + `<div class="notice">Commentary unavailable: ${esc(e.message)}</div>`;
+        return;
+      }
+    }
+
+    const nd = d?._nextData || {};
+    const allItems = d?.commentary?.items || nd?.commentary?.items || nd?.commentary?.innings?.[0]?.items || d?.playByPlay?.items || nd?.playByPlay?.items || d?.plays || [];
+
+    if (activeCommSubTab === 'preview') {
+      const notes = m.espnMatch?.notes || [];
+      const bodyHtml = notes.length
+        ? notes.filter(n => n && n.text).map(n => `<div class="commentItem"><div style="flex:1;color:#cbd5e1">${esc(n.text)}</div></div>`).join('')
+        : `<div class="scoreInnings"><h3>Match Preview</h3><p><b>Series:</b> ${esc(m.espnMatch?.seriesName || m.competition || '—')}</p><p><b>Status:</b> ${esc(m.espnMatch?.status || '—')}</p></div>`;
+      $('scoreContent').innerHTML = subTabsBarHtml + bodyHtml;
+      return;
+    }
+
+    const half = Math.ceil(allItems.length / 2);
+    const chosenItems = activeCommSubTab === 'inn1' ? allItems.slice(0, half) : allItems.slice(half);
+    const listHtml = chosenItems.length
+      ? chosenItems.slice(0, 120).map(it => {
           const ov = it.over?.overs || it.overNumber || it.oversUnique || '';
           const titleLine = it.title || it.shortText || '';
           const descLine = it.text || it.commentary || '';
@@ -3354,92 +3420,77 @@ async function loadCommentary(silentRefresh = false) {
           const isFour = /\bFOUR\b|4 runs/i.test(combined);
           const isSix = /\bSIX\b|6 runs/i.test(combined);
           const isWicket = /\bOUT\b|\bWICKET\b|\bw\b/i.test(String(it.scoreValue || ''));
-          let pillHtml = '';
-          if (isFour) pillHtml = `<span class="commEventPill four">4</span>`;
-          else if (isSix) pillHtml = `<span class="commEventPill six">6</span>`;
-          else if (isWicket) pillHtml = `<span class="commEventPill wicket">W</span>`;
-          return `<div class="commentItem">
-            ${ov !== '' ? `<div class="commBallBadge">${esc(ov)}</div>` : ''}
-            <div style="flex:1;color:#e2e8f0">${pillHtml}${esc(combined)}</div>
-          </div>`;
-        }).join('');
-        return;
-      }
-      const notes = m.espnMatch?.notes || [];
-      $('scoreContent').innerHTML = notes.length
-        ? notes.filter(n => n.text).map(n => `<div class="commentItem"><div style="flex:1;color:#cbd5e1">${esc(n.text)}</div></div>`).join('')
-        : '<div class="notice">Ball-by-ball commentary not published for this regional fixture.</div>';
-    } catch (e) {
-      if (!silentRefresh) $('scoreContent').innerHTML = `<div class="notice">Commentary unavailable: ${esc(e.message)}</div>`;
-    }
+          let pillHtml = isFour ? `<span class="commEventPill four">4</span>` : (isSix ? `<span class="commEventPill six">6</span>` : (isWicket ? `<span class="commEventPill wicket">W</span>` : ''));
+          return `<div class="commentItem">${ov !== '' ? `<div class="commBallBadge">${esc(ov)}</div>` : ''}<div style="flex:1;color:#e2e8f0">${pillHtml}${esc(combined)}</div></div>`;
+        }).join('')
+      : '<div class="notice">No ball-by-ball commentary available for this innings.</div>';
+
+    $('scoreContent').innerHTML = subTabsBarHtml + listHtml;
     return;
   }
 
-  if (!silentRefresh) $('scoreContent').innerHTML = '<div class="notice">Loading ball-by-ball commentary…</div>';
-  try {
-    const idEnc = encodeURIComponent(m.cricbuzzMatchId);
-    const urls = [
-      `${WORKER}/api/cricket/comm?id=${idEnc}`,
-      `${WORKER}/api/cricket/commentary?id=${idEnc}&inningsId=2`,
-      `${WORKER}/api/cricket/commentary?id=${idEnc}&inningsId=1`
-    ];
+  const inningsParam = activeCommSubTab === 'inn2' ? '2' : '1';
+  const cacheKey = `cb_${m.cricbuzzMatchId}_${activeCommSubTab}`;
+  let cachedPayload = commCacheByMatch.get(cacheKey);
 
-    let list = [...scoreCommRows];
-    for (const u of urls) {
+  if (!cachedPayload) {
+    if (!silentRefresh) $('scoreContent').innerHTML = subTabsBarHtml + '<div class="notice">Loading ball-by-ball commentary…</div>';
+    try {
+      const idEnc = encodeURIComponent(m.cricbuzzMatchId);
+      const u = `${WORKER}/api/cricket/commentary?id=${idEnc}&inningsId=${inningsParam}`;
       const r = await fetch(u, { cache: 'no-store' });
       const txt = await r.text();
-      if (!txt || txt.trim().startsWith('<')) continue;
-      const d = JSON.parse(txt);
-      if (d?.miniscore) scoreMiniData = d.miniscore;
-      if (Array.isArray(d?.starNames) && d.starNames.length) scoreStarNames = d.starNames;
-      const extracted = extractCommentaryRows(d);
-      if (extracted.length) { list = extracted; scoreCommRows = extracted; break; }
+      if (txt && !txt.trim().startsWith('<')) {
+        cachedPayload = JSON.parse(txt);
+        commCacheByMatch.set(cacheKey, cachedPayload);
+      } else {
+        cachedPayload = { commentaryList: [], previewLines: [] };
+      }
+    } catch (e) {
+      if (!silentRefresh) $('scoreContent').innerHTML = subTabsBarHtml + `<div class="notice">Failed to load commentary: ${esc(e.message)}</div>`;
+      return;
     }
-
-    $('scoreContent').innerHTML = list.length
-      ? list.slice(0, 120).map(c => {
-          const ov = c.overNumber ?? c.overNum ?? '';
-          const evt = String(c.event || '').toUpperCase();
-          const txtLine = formatCricbuzzCommText(c.commText || c.commentary || c.text || '', c.commentaryFormats);
-          const parsedBall = parseBallByBallLine(txtLine);
-
-          let pillHtml = '';
-          if (evt.includes('FOUR') || /\bFOUR\b/i.test(txtLine)) pillHtml = `<span class="commEventPill four">4</span>`;
-          else if (evt.includes('SIX') || /\bSIX\b/i.test(txtLine)) pillHtml = `<span class="commEventPill six">6</span>`;
-          else if (evt.includes('WICKET') || /\bOUT\b|\bWICKET\b/i.test(txtLine)) pillHtml = `<span class="commEventPill wicket">W</span>`;
-
-          const metaSub = (parsedBall.bowler && parsedBall.batter)
-            ? `<div style="font-size:11.5px;color:#94a3b8;margin-top:4px">⚾ ${esc(parsedBall.bowler)} • 🏏 ${esc(parsedBall.batter)}</div>`
-            : '';
-
-          let overSummaryHtml = '';
-          if (c.overSeparator) {
-            const sep = c.overSeparator;
-            const b1 = sep.batStrikerNames?.[0] ? `${sep.batStrikerNames[0]} ${sep.batStrikerRuns ?? 0} (${sep.batStrikerBalls ?? 0})` : '';
-            const b2 = sep.batNonStrikerNames?.[0] ? `${sep.batNonStrikerNames[0]} ${sep.batNonStrikerRuns ?? 0} (${sep.batNonStrikerBalls ?? 0})` : '';
-            const bw = sep.bowlNames?.[0] ? `${sep.bowlNames[0]} ${sep.bowlOvers ?? ''}-${sep.bowlMaidens ?? 0}-${sep.bowlRuns ?? 0}-${sep.bowlWickets ?? 0}` : '';
-            overSummaryHtml = `
-              <div class="overSummaryCard">
-                <div class="overSummaryTop">
-                  <span>Over ${esc(sep.overNum || '')} • ${esc(sep.batTeamName || '')} ${esc(sep.score ?? '')}-${esc(sep.wickets ?? '')}</span>
-                  <span>${esc(sep.o_summary || '')} (${esc(sep.runs ?? 0)} runs)</span>
-                </div>
-                <div class="overSummaryGrid">
-                  <div><div>${esc(b1)}</div><div>${esc(b2)}</div></div>
-                  <div style="text-align:right">${esc(bw)}</div>
-                </div>
-              </div>`;
-          }
-
-          return `${overSummaryHtml}<div class="commentItem">
-            ${ov !== '' ? `<div class="commBallBadge">${esc(ov)}</div>` : ''}
-            <div style="flex:1;color:#e2e8f0">${pillHtml}${esc(txtLine)}${metaSub}</div>
-          </div>`;
-        }).join('')
-      : '<div class="notice">No ball-by-ball commentary available right now.</div>';
-  } catch (e) {
-    if (!silentRefresh) $('scoreContent').innerHTML = `<div class="notice">Failed to load commentary: ${esc(e.message)}</div>`;
   }
+
+  if (activeCommSubTab === 'preview') {
+    const pLines = Array.isArray(cachedPayload?.previewLines) && cachedPayload.previewLines.length
+      ? cachedPayload.previewLines
+      : [
+          `Tournament: ${m.cricbuzzMatch?.seriesName || m.competition || '—'}`,
+          `Match: ${m.cricbuzzMatch?.matchDesc || m.title || '—'}`,
+          `Status: ${m.cricbuzzMatch?.status || '—'}`
+        ];
+    $('scoreContent').innerHTML = subTabsBarHtml + `<div class="scoreInnings"><h3>Match Preview & Info</h3>${pLines.map(pl => `<div class="commentItem"><div style="flex:1;color:#cbd5e1">${esc(pl)}</div></div>`).join('')}</div>`;
+    return;
+  }
+
+  const list = extractCommentaryRows(cachedPayload);
+  if (list.length) scoreCommRows = list;
+
+  const commHtml = list.length
+    ? list.slice(0, 120).map(c => {
+        const ov = c.overNumber ?? c.overNum ?? '';
+        const evt = String(c.event || '').toUpperCase();
+        const txtLine = formatCricbuzzCommText(c.commText || c.commentary || c.text || '', c.commentaryFormats);
+        const parsedBall = parseBallByBallLine(txtLine);
+
+        let pillHtml = '';
+        if (evt.includes('FOUR') || /\bFOUR\b/i.test(txtLine)) pillHtml = `<span class="commEventPill four">4</span>`;
+        else if (evt.includes('SIX') || /\bSIX\b/i.test(txtLine)) pillHtml = `<span class="commEventPill six">6</span>`;
+        else if (evt.includes('WICKET') || /\bOUT\b|\bWICKET\b/i.test(txtLine)) pillHtml = `<span class="commEventPill wicket">W</span>`;
+
+        const metaSub = (parsedBall.bowler && parsedBall.batter)
+          ? `<div style="font-size:11.5px;color:#94a3b8;margin-top:4px">⚾ ${esc(parsedBall.bowler)} • 🏏 ${esc(parsedBall.batter)}</div>`
+          : '';
+
+        return `<div class="commentItem">
+          ${ov !== '' ? `<div class="commBallBadge">${esc(ov)}</div>` : ''}
+          <div style="flex:1;color:#e2e8f0">${pillHtml}${esc(txtLine)}${metaSub}</div>
+        </div>`;
+      }).join('')
+    : '<div class="notice">No ball-by-ball commentary available for this innings right now.</div>';
+
+  $('scoreContent').innerHTML = subTabsBarHtml + commHtml;
 }
 function renderMatchInfo() {
   const m = scoreCurrentMatch;
