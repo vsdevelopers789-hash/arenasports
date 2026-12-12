@@ -2638,9 +2638,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (isDash) {
     if (typeof shaka === 'undefined' || !shaka.Player.isBrowserSupported()) {
       clearTimeout(warmupTimer);
-      if (!tryNextAvailableStream('DASH not supported', STREAM_FAILOVER_DELAY_MS)) {
-        if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = 'MPEG-DASH player not supported.'; }
-      }
+      if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = 'MPEG-DASH player not supported.'; }
       return;
     }
     try {
@@ -2648,18 +2646,17 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       window.activeShakaInstance = player;
       player.getNetworkingEngine().registerRequestFilter((type, request) => { request.headers['Referer'] = 'https://www.amazon.com/'; request.headers['Origin'] = 'https://www.amazon.com'; });
       const config = {
-        abr: { enabled: true, defaultBandwidthEstimate: 250000 },
-        restrictions: { minHeight: 144, maxHeight: 240 },
-        streaming: { bufferingGoal: 20, rebufferingGoal: 1.5, bufferBehind: 30, jumpLargeGaps: true, retryParameters: { maxAttempts: 5, baseDelay: 400, backoffFactor: 1.4 } }
+        abr: { enabled: true, defaultBandwidthEstimate: 220000, minHeight: 144, maxHeight: 240 },
+        streaming: { bufferingGoal: 15, rebufferingGoal: 2, bufferBehind: 30, jumpLargeGaps: true, retryParameters: { maxAttempts: 5, baseDelay: 500, backoffFactor: 1.5 } }
       };
       if (Object.keys(clearKeys).length > 0) config.drm = { clearKeys };
       player.configure(config);
       player.addEventListener('error', e => {
-        const code = e.detail?.code || 0;
+        const code = e.detail?.code;
         if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-        if (!hasStartedPlayingOnce && (code === 6012 || code === 3016 || code >= 4000 || (code >= 1000 && code < 2000))) {
+        if (code === 6012 || code === 3016) {
           clearTimeout(warmupTimer);
-          tryNextAvailableStream(`DASH error (${code})`, STREAM_FAILOVER_DELAY_MS);
+          if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = `DASH playback error (${code}). Check DRM keys.`; }
         }
       });
       await player.load(cleanUrl);
@@ -2667,9 +2664,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
     } catch (err) {
       clearTimeout(warmupTimer);
-      if (!tryNextAvailableStream('DASH load failed', STREAM_FAILOVER_DELAY_MS)) {
-        if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = `DASH load failed: ${err.message}`; }
-      }
+      if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = `DASH load failed: ${err.message}`; }
     }
     return;
   }
@@ -2879,23 +2874,12 @@ function buildSonyStarChannelEntry(ch, idx = 0) {
   const rawMpdUrl = String(ch.stream_url || ch.url || '').trim();
   if (!rawMpdUrl) return null;
 
-  const cookieStr = String(ch.cookie || '').trim();
-  const proxiedMpdUrl = `${WORKER}/api/proxy?url=${encodeURIComponent(rawMpdUrl)}${cookieStr ? `&cookie=${encodeURIComponent(cookieStr)}` : ''}`;
-
   const keysArr = Array.isArray(ch.sonuxs) && ch.sonuxs.length
     ? ch.sonuxs.map(k => String(k || '').trim()).filter(Boolean)
     : (ch.key_id && ch.key ? [`${String(ch.key_id).trim()}:${String(ch.key).trim()}`] : []);
 
   const primaryKey = keysArr[0] || '';
-  const playUrl = buildStreamPlayUrl(proxiedMpdUrl, primaryKey);
-
-  const fallbackStreams = keysArr.map((kPair, kIdx) => ({
-    name: `${chName} (Key ${kIdx + 1})`,
-    url: buildStreamPlayUrl(proxiedMpdUrl, kPair),
-    rawUrl: buildStreamPlayUrl(proxiedMpdUrl, kPair),
-    type: 'dash',
-    isSony: true
-  }));
+  const playUrl = buildStreamPlayUrl(rawMpdUrl, primaryKey);
 
   return {
     name: chName,
@@ -2907,8 +2891,7 @@ function buildSonyStarChannelEntry(ch, idx = 0) {
     url: playUrl,
     rawUrl: playUrl,
     type: 'dash',
-    isSony: true,
-    fallbackStreams
+    isSony: false
   };
 }
 
