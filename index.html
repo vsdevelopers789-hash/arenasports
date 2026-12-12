@@ -1518,8 +1518,10 @@ async function loadScoreboardFeeds() {
 }
 
 function setCommSubTab(subKey) {
+  if (!scoreCurrentMatch) return;
   activeCommSubTab = subKey;
-  loadCommentary(false);
+  commRequestSeq++;
+  loadCommentary(false, scoreSessionSeq);
 }
 
 async function autoRefreshLiveCardScores() {
@@ -1791,10 +1793,58 @@ function openMatchById(id, preferredChannelSlug = '') {
   openPlayerModal(m.title, `${m.home} ${m.away ? 'vs ' + m.away : ''} • ${m.streams.length} Servers Available`, m.streams, true, matchSlug, firstChannelSlug);
 }
 
-function openScoreboardForActiveMatch() {
-  if (activeMatchObj && (activeMatchObj.cricbuzzMatchId || activeMatchObj.espnMatchId)) {
-    openScoreboard(activeMatchObj);
+
+let scoreSessionSeq = 0;
+let commRequestSeq = 0;
+
+function getMatchScoreCacheKey(m, kind = 'sc') {
+  const provider = m?.scoreProvider || 'cb';
+  const matchKey = m?.cricbuzzMatchId || m?.espnMatchId || getMatchSlug(m) || m?.id || 'unknown';
+  return `${kind}_${provider}_${matchKey}_${slugify(m?.home || '')}_${slugify(m?.away || '')}`;
+}
+
+function resetScoreboardStateForMatch(m) {
+  scoreSessionSeq++;
+  commRequestSeq++;
+  scoreCardData = null;
+  scoreMiniData = null;
+  scoreCommRows = [];
+  scoreStarNames = [];
+  lastLockedBowler = null;
+  activeCommSubTab = 'preview';
+  if ($('scoreResultBanner')) {
+    const sched = formatMatchScheduleDevice(m?.date, m?.rawTimeText, m?.status !== 'finished');
+    $('scoreResultBanner').textContent = m?.status === 'live'
+      ? 'Match in progress'
+      : (sched ? `Match starts at ${sched}` : 'Match details loading…');
   }
+}
+
+async function openScoreboard(m) {
+  if (!m?.cricbuzzMatchId && !m?.espnMatchId) return;
+  scoreCurrentMatch = m;
+  scoreCurrentTab = 'scorecard';
+  resetScoreboardStateForMatch(m);
+  const mySeq = scoreSessionSeq;
+
+  updatePageUrl(getMatchSlug(m), `${m.home} vs ${m.away || ''} • Scorecard`, 'scorecard');
+
+  $('scoreTitle').textContent = `${m.home} ${m.away ? 'vs ' + m.away : ''}`;
+  const subSource = m.scoreProvider === 'espn' ? 'ESPN Cricinfo' : 'Cricbuzz';
+  $('scoreSubtitle').textContent = `${m.cricbuzzMatch?.seriesName || m.espnMatch?.seriesName || m.competition || 'Match Centre'} • ${subSource}`;
+  $('scoreModal').classList.add('show');
+  document.querySelectorAll('[data-score-tab]').forEach(b => b.classList.toggle('active', b.dataset.scoreTab === 'scorecard'));
+  $('scoreContent').innerHTML = '<div class="notice">Loading innings scorecard…</div>';
+
+  await loadScorecard(mySeq);
+
+  if (scorePollTimer) clearInterval(scorePollTimer);
+  scorePollTimer = setInterval(() => {
+    if ($('scoreModal').classList.contains('show') && scoreCurrentMatch && scoreSessionSeq === mySeq) {
+      refreshScoreMini(mySeq);
+      if (scoreCurrentTab === 'commentary') loadCommentary(true, mySeq);
+    }
+  }, 6000);
 }
 
 function openMatchPlayerFromScoreboard() {
@@ -1821,7 +1871,17 @@ function openMatchPlayerFromScoreboard() {
   openMatchById(m.id);
 }
 
-function tryNextAvailableStream(reasonText = 'Stream failed') {
+const STREAM_FAILOVER_DELAY_MS = 45000;
+let pendingFailoverTimer = null;
+
+function clearPendingFailoverTimer() {
+  if (pendingFailoverTimer) {
+    clearTimeout(pendingFailoverTimer);
+    pendingFailoverTimer = null;
+  }
+}
+
+function tryNextAvailableStream(reasonText = 'Stream failed', delayMs = STREAM_FAILOVER_DELAY_MS) {
   if (autoFailoverLock) return false;
   const list = $('streamList');
   if (!list) return false;
@@ -1830,33 +1890,58 @@ function tryNextAvailableStream(reasonText = 'Stream failed') {
   if (buttons.length <= 1) return false;
 
   const activeIdx = buttons.findIndex(b => b.classList.contains('active'));
-  if (activeIdx >= 0 && buttons[activeIdx]?.dataset?.playUrl) {
-    failedStreamUrls.add(buttons[activeIdx].dataset.playUrl.trim());
-  }
+  const activeUrl = activeIdx >= 0 ? (buttons[activeIdx]?.dataset?.playUrl || '').trim() : '';
 
+  let candidateBtn = null;
   for (let offset = 1; offset <= buttons.length; offset++) {
-    const candidateBtn = buttons[(Math.max(0, activeIdx) + offset) % buttons.length];
-    const candUrl = (candidateBtn?.dataset?.playUrl || '').trim();
-    if (candUrl && !failedStreamUrls.has(candUrl)) {
-      autoFailoverLock = true;
-      const nextLabel = candidateBtn.querySelector('span')?.textContent || 'next server';
-      if ($('playerNotice')) {
-        $('playerNotice').textContent = `${reasonText} — switching automatically to ${nextLabel}…`;
-      }
-      setTimeout(() => {
-        autoFailoverLock = false;
-        candidateBtn.click();
-      }, 250);
-      return true;
+    const btn = buttons[(Math.max(0, activeIdx) + offset) % buttons.length];
+    const candUrl = (btn?.dataset?.playUrl || '').trim();
+    if (candUrl && !failedStreamUrls.has(candUrl) && candUrl !== activeUrl) {
+      candidateBtn = btn;
+      break;
     }
   }
 
-  if ($('playerNotice')) {
-    $('playerNotice').textContent = `${reasonText} — all available servers tried.`;
+  if (!candidateBtn) {
+    if ($('playerNotice')) {
+      $('playerNotice').textContent = `${reasonText} — all available servers tried.`;
+    }
+    return false;
   }
-  return false;
-}
 
+  if (pendingFailoverTimer) return true;
+
+  const nextLabel = candidateBtn.querySelector('span')?.textContent || 'next server';
+  const waitSec = Math.round(delayMs / 1000);
+  if ($('playerNotice')) {
+    $('playerNotice').textContent = `${reasonText} — waiting ${waitSec}s before switching to ${nextLabel}…`;
+  }
+
+  pendingFailoverTimer = setTimeout(() => {
+    pendingFailoverTimer = null;
+    const stillActive = $('streamList')?.querySelector('.streamBtn.active');
+    const stillUrl = (stillActive?.dataset?.playUrl || '').trim();
+    const vid = $('main-video');
+    const ifr = $('main-iframe');
+
+    // If current stream recovered and is actively playing, cancel failover
+    if (vid && !vid.paused && !vid.ended && vid.readyState >= 3 && stillUrl === activeUrl) {
+      return;
+    }
+    if (ifr && stillUrl === activeUrl && ifr.dataset.loadedOk === '1') {
+      return;
+    }
+
+    if (activeUrl) failedStreamUrls.add(activeUrl);
+    autoFailoverLock = true;
+    setTimeout(() => {
+      autoFailoverLock = false;
+      candidateBtn.click();
+    }, 100);
+  }, delayMs);
+
+  return true;
+}
 function openPlayerModal(title, sub, streams, autoStartFirst = true, baseRouteSlug = '', preferredChannelSlug = '') {
   $('playerTitle').textContent = title;
   $('playerSub').textContent = sub;
@@ -2803,42 +2888,41 @@ function resolveScoreboardPhase(c, m, cards, espnInnings = []) {
   return 'upcoming';
 }
 
-async function openScoreboard(m) {
-  if (!m?.cricbuzzMatchId && !m?.espnMatchId) return;
-  scoreCurrentMatch = m; scoreCurrentTab = 'scorecard';
-  scoreMiniData = null; scoreCommRows = []; scoreStarNames = []; lastLockedBowler = null;
-
-  updatePageUrl(getMatchSlug(m), `${m.home} vs ${m.away || ''} • Scorecard`, 'scorecard');
-
-  $('scoreTitle').textContent = `${m.home} ${m.away ? 'vs ' + m.away : ''}`;
-  const subSource = m.scoreProvider === 'espn' ? 'ESPN Cricinfo' : 'Cricbuzz';
-  $('scoreSubtitle').textContent = `${m.cricbuzzMatch?.seriesName || m.espnMatch?.seriesName || m.competition || 'Match Centre'} • ${subSource}`;
-  $('scoreModal').classList.add('show');
-  document.querySelectorAll('[data-score-tab]').forEach(b => b.classList.toggle('active', b.dataset.scoreTab === 'scorecard'));
-  $('scoreContent').innerHTML = '<div class="notice">Loading innings scorecard…</div>';
-
-  await loadScorecard();
-
+function closeScoreboard() {
+  scoreSessionSeq++;
+  commRequestSeq++;
+  $('scoreModal').classList.remove('show');
   if (scorePollTimer) clearInterval(scorePollTimer);
-  scorePollTimer = setInterval(() => {
-    if ($('scoreModal').classList.contains('show')) {
-      refreshScoreMini();
-      if (scoreCurrentTab === 'commentary') loadCommentary(true);
-    }
-  }, 6000);
+  const m = scoreCurrentMatch;
+  scoreCurrentMatch = null;
+  scoreCardData = null;
+  scoreMiniData = null;
+  scoreCommRows = [];
+  scoreStarNames = [];
+  lastLockedBowler = null;
+
+  if ($('playerModal').classList.contains('show') && activeMatchObj) {
+    const matchSlug = getMatchSlug(activeMatchObj);
+    const activeStreamBtn = document.querySelector('#streamList .streamBtn.active');
+    const chSlug = slugify(activeStreamBtn?.querySelector('span')?.textContent || activeMatchObj.streams?.[0]?.name || '');
+    updatePageUrl(matchSlug, `${activeMatchObj.home} vs ${activeMatchObj.away || ''}`, chSlug);
+    const v = $('main-video');
+    if (v && v.paused) v.play().catch(() => {});
+    return;
+  }
+
+  if (m) updatePageUrl('', 'ARENA — Premium Sports Live OTT');
 }
 
-const scorecardCacheByKey = new Map();
-
-async function loadScorecard() {
+async function loadScorecard(expectedSeq = scoreSessionSeq) {
   const m = scoreCurrentMatch;
-  if (!m) return;
+  if (!m || expectedSeq !== scoreSessionSeq) return;
 
   const isEspn = m.scoreProvider === 'espn';
-  const cacheKey = isEspn ? `espn_sc_${m.espnMatchId}` : `cb_sc_${m.cricbuzzMatchId}`;
+  const cacheKey = getMatchScoreCacheKey(m, 'sc');
 
   const cachedSc = scorecardCacheByKey.get(cacheKey);
-  if (cachedSc && !scoreCardData) {
+  if (cachedSc && !scoreCardData && expectedSeq === scoreSessionSeq) {
     scoreCardData = cachedSc;
     if (cachedSc.miniscore && !scoreMiniData) scoreMiniData = cachedSc.miniscore;
     if (Array.isArray(cachedSc.starNames) && cachedSc.starNames.length) scoreStarNames = cachedSc.starNames;
@@ -2852,6 +2936,7 @@ async function loadScorecard() {
       const url = `${WORKER}/api/cricket/espn/scorecard?id=${encodeURIComponent(m.espnMatchId)}${lId}${linkParam}`;
       const r = await fetchWithShortTimeout(url, 3500);
       const txt = await r.text();
+      if (expectedSeq !== scoreSessionSeq || scoreCurrentMatch !== m) return;
       if (txt && !txt.trim().startsWith('<')) {
         const parsed = JSON.parse(txt);
         if (parsed && typeof parsed === 'object') {
@@ -2866,6 +2951,7 @@ async function loadScorecard() {
       const scPromise = fetchWithShortTimeout(`${WORKER}/api/cricket/scorecard?id=${idEnc}`, 3500)
         .then(async res => {
           const txt = await res.text();
+          if (expectedSeq !== scoreSessionSeq || scoreCurrentMatch !== m) return;
           if (txt && !txt.trim().startsWith('<')) {
             const parsed = JSON.parse(txt);
             if (parsed && typeof parsed === 'object') {
@@ -2882,6 +2968,7 @@ async function loadScorecard() {
       const commPromise = fetchWithShortTimeout(`${WORKER}/api/cricket/comm?id=${idEnc}`, 3500)
         .then(async res => {
           const cTxt = await res.text();
+          if (expectedSeq !== scoreSessionSeq || scoreCurrentMatch !== m) return;
           if (cTxt && !cTxt.trim().startsWith('<')) {
             const parsedComm = JSON.parse(cTxt);
             if (parsedComm.miniscore || parsedComm.batsmanStriker) {
@@ -2898,7 +2985,7 @@ async function loadScorecard() {
       await Promise.allSettled([scPromise, commPromise]);
     }
   } catch (e) {
-    if (!scoreCardData && !scoreMiniData) renderScorecard();
+    if (expectedSeq === scoreSessionSeq && !scoreCardData && !scoreMiniData) renderScorecard();
   }
 }
 
@@ -3434,14 +3521,16 @@ function renderScorecard() {
   $('scoreContent').innerHTML = html;
 }
 
-async function refreshScoreMini() {
-  if (!scoreCurrentMatch) return;
-  if (scoreCurrentMatch.scoreProvider === 'espn') {
+async function refreshScoreMini(expectedSeq = scoreSessionSeq) {
+  const m = scoreCurrentMatch;
+  if (!m || expectedSeq !== scoreSessionSeq) return;
+
+  if (m.scoreProvider === 'espn') {
     try {
-      const lId = scoreCurrentMatch.espnLeagueId ? `&leagueId=${encodeURIComponent(scoreCurrentMatch.espnLeagueId)}` : '';
-      const linkParam = scoreCurrentMatch.espnLink ? `&link=${encodeURIComponent(scoreCurrentMatch.espnLink)}` : '';
-      const r = await fetchWithShortTimeout(`${WORKER}/api/cricket/espn/scorecard?id=${encodeURIComponent(scoreCurrentMatch.espnMatchId)}${lId}${linkParam}`, 3500);
-      if (!r.ok) return;
+      const lId = m.espnLeagueId ? `&leagueId=${encodeURIComponent(m.espnLeagueId)}` : '';
+      const linkParam = m.espnLink ? `&link=${encodeURIComponent(m.espnLink)}` : '';
+      const r = await fetchWithShortTimeout(`${WORKER}/api/cricket/espn/scorecard?id=${encodeURIComponent(m.espnMatchId)}${lId}${linkParam}`, 3500);
+      if (!r.ok || expectedSeq !== scoreSessionSeq || scoreCurrentMatch !== m) return;
       scoreCardData = await r.json();
       if (scoreCurrentTab === 'scorecard') renderScorecard();
       renderAll();
@@ -3450,14 +3539,16 @@ async function refreshScoreMini() {
   }
 
   try {
-    const idEnc = encodeURIComponent(scoreCurrentMatch.cricbuzzMatchId);
+    const idEnc = encodeURIComponent(m.cricbuzzMatchId);
     const [scRes, commRes] = await Promise.allSettled([
       fetchWithShortTimeout(`${WORKER}/api/cricket/scorecard?id=${idEnc}`, 3500),
       fetchWithShortTimeout(`${WORKER}/api/cricket/comm?id=${idEnc}`, 3500)
     ]);
+    if (expectedSeq !== scoreSessionSeq || scoreCurrentMatch !== m) return;
+
     if (scRes.status === 'fulfilled') {
       const sTxt = await scRes.value.text();
-      if (sTxt && !sTxt.trim().startsWith('<')) {
+      if (expectedSeq === scoreSessionSeq && sTxt && !sTxt.trim().startsWith('<')) {
         scoreCardData = JSON.parse(sTxt);
         if (scoreCardData?.miniscore) scoreMiniData = scoreCardData.miniscore;
         if (Array.isArray(scoreCardData?.starNames) && scoreCardData.starNames.length) scoreStarNames = scoreCardData.starNames;
@@ -3465,7 +3556,7 @@ async function refreshScoreMini() {
     }
     if (commRes.status === 'fulfilled') {
       const cTxt = await commRes.value.text();
-      if (cTxt && !cTxt.trim().startsWith('<')) {
+      if (expectedSeq === scoreSessionSeq && cTxt && !cTxt.trim().startsWith('<')) {
         const d = JSON.parse(cTxt);
         if (d.miniscore || d.batsmanStriker) scoreMiniData = d.miniscore || d;
         if (Array.isArray(d.starNames) && d.starNames.length) scoreStarNames = d.starNames;
@@ -3473,7 +3564,7 @@ async function refreshScoreMini() {
         if (rows.length) scoreCommRows = rows;
       }
     }
-    if (scoreCurrentTab === 'scorecard') renderScorecard();
+    if (expectedSeq === scoreSessionSeq && scoreCurrentTab === 'scorecard') renderScorecard();
     renderAll();
   } catch (e) {}
 }
@@ -3538,10 +3629,11 @@ function getLatestCreaseFromCommentary(commRows) {
   return { bowler: '', striker: '' };
 }
 
-async function loadCommentary(silentRefresh = false) {
+async function loadCommentary(silentRefresh = false, expectedSessionSeq = scoreSessionSeq) {
   const m = scoreCurrentMatch;
-  if (!m) return;
+  if (!m || expectedSessionSeq !== scoreSessionSeq) return;
 
+  const myCommReq = ++commRequestSeq;
   const t1Label = `${cleanTeamNameOnly(m.home) || m.home || 'Team 1'} Innings`;
   const t2Label = `${cleanTeamNameOnly(m.away) || m.away || 'Team 2'} Innings`;
 
@@ -3553,7 +3645,7 @@ async function loadCommentary(silentRefresh = false) {
     </div>`;
 
   if (m.scoreProvider === 'espn') {
-    const cacheKey = `espn_${m.espnMatchId}`;
+    const cacheKey = getMatchScoreCacheKey(m, `comm_espn_${activeCommSubTab}`);
     let d = commCacheByMatch.get(cacheKey);
     if (!d) {
       if (!silentRefresh) $('scoreContent').innerHTML = subTabsBarHtml + '<div class="notice">Loading ESPN commentary…</div>';
@@ -3564,10 +3656,13 @@ async function loadCommentary(silentRefresh = false) {
         d = await r.json();
         commCacheByMatch.set(cacheKey, d);
       } catch (e) {
+        if (expectedSessionSeq !== scoreSessionSeq || myCommReq !== commRequestSeq || scoreCurrentMatch !== m) return;
         if (!silentRefresh) $('scoreContent').innerHTML = subTabsBarHtml + `<div class="notice">Commentary unavailable: ${esc(e.message)}</div>`;
         return;
       }
     }
+
+    if (expectedSessionSeq !== scoreSessionSeq || myCommReq !== commRequestSeq || scoreCurrentMatch !== m) return;
 
     const nd = d?._nextData || {};
     const allItems = d?.commentary?.items || nd?.commentary?.items || nd?.commentary?.innings?.[0]?.items || d?.playByPlay?.items || nd?.playByPlay?.items || d?.plays || [];
@@ -3602,7 +3697,7 @@ async function loadCommentary(silentRefresh = false) {
   }
 
   const inningsParam = activeCommSubTab === 'inn2' ? '2' : '1';
-  const cacheKey = `cb_${m.cricbuzzMatchId}_${activeCommSubTab}`;
+  const cacheKey = getMatchScoreCacheKey(m, `comm_cb_${activeCommSubTab}`);
   let cachedPayload = commCacheByMatch.get(cacheKey);
 
   if (!cachedPayload) {
@@ -3612,6 +3707,7 @@ async function loadCommentary(silentRefresh = false) {
       const u = `${WORKER}/api/cricket/commentary?id=${idEnc}&inningsId=${inningsParam}`;
       const r = await fetchWithShortTimeout(u, 3500);
       const txt = await r.text();
+      if (expectedSessionSeq !== scoreSessionSeq || myCommReq !== commRequestSeq || scoreCurrentMatch !== m) return;
       if (txt && !txt.trim().startsWith('<')) {
         cachedPayload = JSON.parse(txt);
         commCacheByMatch.set(cacheKey, cachedPayload);
@@ -3619,10 +3715,13 @@ async function loadCommentary(silentRefresh = false) {
         cachedPayload = { commentaryList: [], previewLines: [] };
       }
     } catch (e) {
+      if (expectedSessionSeq !== scoreSessionSeq || myCommReq !== commRequestSeq || scoreCurrentMatch !== m) return;
       if (!silentRefresh) $('scoreContent').innerHTML = subTabsBarHtml + `<div class="notice">Failed to load commentary: ${esc(e.message)}</div>`;
       return;
     }
   }
+
+  if (expectedSessionSeq !== scoreSessionSeq || myCommReq !== commRequestSeq || scoreCurrentMatch !== m) return;
 
   if (activeCommSubTab === 'preview') {
     const pLines = Array.isArray(cachedPayload?.previewLines) && cachedPayload.previewLines.length
@@ -3664,7 +3763,6 @@ async function loadCommentary(silentRefresh = false) {
 
   $('scoreContent').innerHTML = subTabsBarHtml + commHtml;
 }
-
 function renderMatchInfo() {
   const m = scoreCurrentMatch;
   if (m?.scoreProvider === 'espn') {
