@@ -2712,21 +2712,24 @@ function resolveAndSortCreaseBatters(battersList, commRows, starList = []) {
 
 function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
   let battingTeam = '', batters = [], bowlers = [];
+  const latestComm = !isEspn ? getLatestCreaseFromCommentary(scoreCommRows) : { bowler: '', striker: '' };
 
   if (!isEspn) {
     if (mini && (mini.batsmanStriker || mini.batsmanNonStriker || mini.bowlerStriker || mini.bowlerNonStriker)) {
       battingTeam = mini.batTeam?.teamName || mini.batTeamName || '';
       if (mini.batsmanStriker?.batName) {
+        const sName = String(mini.batsmanStriker.batName).replace(/\*+$/, '').trim();
         batters.push({
-          name: String(mini.batsmanStriker.batName).replace(/\*+$/, '').trim(),
+          name: sName,
           runs: mini.batsmanStriker.batRuns ?? mini.batsmanStriker.runs ?? 0,
           balls: mini.batsmanStriker.batBalls ?? mini.batsmanStriker.balls ?? 0,
           onStrike: true
         });
       }
       if (mini.batsmanNonStriker?.batName) {
+        const nsName = String(mini.batsmanNonStriker.batName).replace(/\*+$/, '').trim();
         batters.push({
-          name: String(mini.batsmanNonStriker.batName).replace(/\*+$/, '').trim(),
+          name: nsName,
           runs: mini.batsmanNonStriker.batRuns ?? mini.batsmanNonStriker.runs ?? 0,
           balls: mini.batsmanNonStriker.batBalls ?? mini.batsmanNonStriker.balls ?? 0,
           onStrike: false
@@ -2753,12 +2756,10 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
         };
         lastLockedBowler = prevBowlerObj;
         bowlers.push(prevBowlerObj);
-      } else if (lastLockedBowler) {
-        bowlers.push(lastLockedBowler);
       }
     }
 
-    if ((!batters.length || !bowlers.length) && Array.isArray(cards) && cards.length) {
+    if (Array.isArray(cards) && cards.length) {
       const latestInn = cards[cards.length - 1];
       const bat = latestInn.batTeamDetails || latestInn.battingTeamDetails || {};
       const bowl = latestInn.bowlTeamDetails || latestInn.bowlingTeamDetails || {};
@@ -2770,48 +2771,93 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
         notOutBats.slice(0, 2).forEach(b => {
           const rawN = String(b.batName || b.name || '');
           const cleanN = rawN.replace(/\*+$/, '').trim();
+          const isStrk = rawN.includes('*')
+            || isNameInStarList(cleanN, scoreStarNames)
+            || (latestComm.striker && cleanN.toLowerCase().includes(latestComm.striker.toLowerCase()));
           batters.push({
             name: cleanN,
             runs: b.runs ?? 0,
             balls: b.balls ?? 0,
-            onStrike: rawN.includes('*') || isNameInStarList(cleanN, scoreStarNames)
+            onStrike: isStrk
           });
         });
       }
 
-      if (!bowlers.length) {
-        const allBowls = Object.values(bowl.bowlersData || latestInn.bowlersData || {});
-        if (allBowls.length) {
-          let activeBw = allBowls.find(bw => {
+      const allBowls = Object.values(bowl.bowlersData || latestInn.bowlersData || {});
+      if (allBowls.length) {
+        let activeBw = null;
+
+        // Priority 1: Bowler from latest ball-by-ball commentary ("Benjamin Ward to ...")
+        if (latestComm.bowler) {
+          const cbLow = latestComm.bowler.toLowerCase();
+          const cbLast = cbLow.split(/\s+/).pop();
+          activeBw = allBowls.find(bw => {
+            const bn = String(bw.bowlName || bw.name || '').toLowerCase();
+            return bn.includes(cbLow) || cbLow.includes(bn) || (cbLast && cbLast.length >= 4 && bn.includes(cbLast));
+          });
+        }
+
+        // Priority 2: "*" marker or Cricbuzz starNames
+        if (!activeBw) {
+          activeBw = allBowls.find(bw => {
             const rawB = String(bw.bowlName || bw.name || '');
             return rawB.includes('*') || isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames);
           });
-          if (!activeBw && Array.isArray(scoreCommRows) && scoreCommRows.length) {
-            const firstTxt = formatCricbuzzCommText(scoreCommRows[0].commText || scoreCommRows[0].commentary || '', scoreCommRows[0].commentaryFormats);
-            const bMatch = firstTxt.match(/^([A-Za-z\s.'-]+?)\s+to\s+/i);
-            if (bMatch && bMatch[1]) {
-              const cBowler = bMatch[1].trim().toLowerCase();
-              activeBw = allBowls.find(bw => String(bw.bowlName || bw.name || '').toLowerCase().includes(cBowler));
-            }
-          }
-          if (!activeBw) {
-            activeBw = [...allBowls].reverse().find(bw => String(bw.overs || '').includes('.')) || allBowls[allBowls.length - 1];
-          }
-
-          if (activeBw) {
-            const lockedObj = {
-              name: String(activeBw.bowlName || activeBw.name || '').replace(/\*+$/, '').trim(),
-              overs: activeBw.overs ?? 0,
-              runs: activeBw.runs ?? 0,
-              wickets: activeBw.wickets ?? 0,
-              onStrike: true
-            };
-            lastLockedBowler = lockedObj;
-            bowlers.push(lockedObj);
-          } else if (lastLockedBowler) {
-            bowlers.push(lastLockedBowler);
-          }
         }
+
+        // Priority 3: Bowler currently mid-over (e.g., "16.6") or last bowler in array
+        if (!activeBw) {
+          activeBw = [...allBowls].reverse().find(bw => String(bw.overs || '').includes('.')) || allBowls[allBowls.length - 1];
+        }
+
+        if (activeBw) {
+          const lockedObj = {
+            name: String(activeBw.bowlName || activeBw.name || '').replace(/\*+$/, '').trim(),
+            overs: activeBw.overs ?? 0,
+            runs: activeBw.runs ?? 0,
+            wickets: activeBw.wickets ?? 0,
+            onStrike: true
+          };
+          lastLockedBowler = lockedObj;
+          bowlers = [lockedObj];
+        }
+      }
+    }
+
+    // If commentary has a newer bowler name than scorecard list, reflect it cleanly
+    if (latestComm.bowler) {
+      if (bowlers.length) {
+        const currentBwLow = bowlers[0].name.toLowerCase();
+        const commBwLow = latestComm.bowler.toLowerCase();
+        if (!currentBwLow.includes(commBwLow) && !commBwLow.includes(currentBwLow)) {
+          bowlers[0] = {
+            name: latestComm.bowler,
+            overs: bowlers[0].overs,
+            runs: bowlers[0].runs,
+            wickets: bowlers[0].wickets,
+            onStrike: true
+          };
+          lastLockedBowler = bowlers[0];
+        }
+      } else if (lastLockedBowler) {
+        bowlers = [{ ...lastLockedBowler, name: latestComm.bowler }];
+      } else {
+        bowlers = [{ name: latestComm.bowler, overs: 0, runs: 0, wickets: 0, onStrike: true }];
+      }
+    } else if (!bowlers.length && lastLockedBowler) {
+      bowlers = [lastLockedBowler];
+    }
+
+    // Mark striker from latest commentary if present
+    if (latestComm.striker && batters.length) {
+      const stLow = latestComm.striker.toLowerCase();
+      const stLast = stLow.split(/\s+/).pop();
+      const matchedIdx = batters.findIndex(b => {
+        const bn = b.name.toLowerCase();
+        return bn.includes(stLow) || stLow.includes(bn) || (stLast && stLast.length >= 4 && bn.includes(stLast));
+      });
+      if (matchedIdx !== -1) {
+        batters.forEach((b, i) => { b.onStrike = (i === matchedIdx); });
       }
     }
 
@@ -2867,7 +2913,6 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
 
   return { battingTeam, batters, bowlers };
 }
-
 function syncScoreToMatchCard(m, s1, s2) {
   if (!m) return;
   const clean1 = String(s1 || '').trim();
@@ -3194,6 +3239,29 @@ function extractCommentaryRows(payload) {
   return lines;
 }
 
+function parseBallByBallLine(rawText) {
+  const clean = String(rawText || '').replace(/\s+/g, ' ').trim();
+  const match = clean.match(/^([A-Za-z][A-Za-z\s.'-]+?)\s+to\s+([A-Za-z][A-Za-z\s.'-]+?)(?:,|\s+–|\s+-|$)(.*)$/i);
+  if (!match) return { bowler: '', batter: '', detail: clean };
+  return {
+    bowler: match[1].trim(),
+    batter: match[2].trim(),
+    detail: clean
+  };
+}
+
+function getLatestCreaseFromCommentary(commRows) {
+  if (!Array.isArray(commRows) || !commRows.length) return { bowler: '', striker: '' };
+  for (const row of commRows) {
+    const txt = formatCricbuzzCommText(row.commText || row.commentary || row.text || '', row.commentaryFormats);
+    const parsed = parseBallByBallLine(txt);
+    if (parsed.bowler && parsed.batter) {
+      return { bowler: parsed.bowler, striker: parsed.batter };
+    }
+  }
+  return { bowler: '', striker: '' };
+}
+
 async function loadCommentary(silentRefresh = false) {
   const m = scoreCurrentMatch;
   if (!m) return;
@@ -3209,7 +3277,7 @@ async function loadCommentary(silentRefresh = false) {
       const items = d?.commentary?.items || nd?.commentary?.items || nd?.commentary?.innings?.[0]?.items || d?.playByPlay?.items || nd?.playByPlay?.items || d?.plays || [];
 
       if (Array.isArray(items) && items.length) {
-        $('scoreContent').innerHTML = items.slice(0, 100).map(it => {
+        $('scoreContent').innerHTML = items.slice(0, 120).map(it => {
           const ov = it.over?.overs || it.overNumber || it.oversUnique || '';
           const titleLine = it.title || it.shortText || '';
           const descLine = it.text || it.commentary || '';
@@ -3253,19 +3321,27 @@ async function loadCommentary(silentRefresh = false) {
       const txt = await r.text();
       if (!txt || txt.trim().startsWith('<')) continue;
       const d = JSON.parse(txt);
+      if (d?.miniscore) scoreMiniData = d.miniscore;
+      if (Array.isArray(d?.starNames) && d.starNames.length) scoreStarNames = d.starNames;
       const extracted = extractCommentaryRows(d);
       if (extracted.length) { list = extracted; scoreCommRows = extracted; break; }
     }
 
     $('scoreContent').innerHTML = list.length
-      ? list.slice(0, 100).map(c => {
+      ? list.slice(0, 120).map(c => {
           const ov = c.overNumber ?? c.overNum ?? '';
           const evt = String(c.event || '').toUpperCase();
           const txtLine = formatCricbuzzCommText(c.commText || c.commentary || c.text || '', c.commentaryFormats);
+          const parsedBall = parseBallByBallLine(txtLine);
+
           let pillHtml = '';
-          if (evt.includes('FOUR')) pillHtml = `<span class="commEventPill four">4</span>`;
-          else if (evt.includes('SIX')) pillHtml = `<span class="commEventPill six">6</span>`;
-          else if (evt.includes('WICKET')) pillHtml = `<span class="commEventPill wicket">W</span>`;
+          if (evt.includes('FOUR') || /\bFOUR\b/i.test(txtLine)) pillHtml = `<span class="commEventPill four">4</span>`;
+          else if (evt.includes('SIX') || /\bSIX\b/i.test(txtLine)) pillHtml = `<span class="commEventPill six">6</span>`;
+          else if (evt.includes('WICKET') || /\bOUT\b|\bWICKET\b/i.test(txtLine)) pillHtml = `<span class="commEventPill wicket">W</span>`;
+
+          const metaSub = (parsedBall.bowler && parsedBall.batter)
+            ? `<div style="font-size:11.5px;color:#94a3b8;margin-top:4px">⚾ ${esc(parsedBall.bowler)} • 🏏 ${esc(parsedBall.batter)}</div>`
+            : '';
 
           let overSummaryHtml = '';
           if (c.overSeparator) {
@@ -3288,7 +3364,7 @@ async function loadCommentary(silentRefresh = false) {
 
           return `${overSummaryHtml}<div class="commentItem">
             ${ov !== '' ? `<div class="commBallBadge">${esc(ov)}</div>` : ''}
-            <div style="flex:1;color:#e2e8f0">${pillHtml}${esc(txtLine)}</div>
+            <div style="flex:1;color:#e2e8f0">${pillHtml}${esc(txtLine)}${metaSub}</div>
           </div>`;
         }).join('')
       : '<div class="notice">No ball-by-ball commentary available right now.</div>';
@@ -3296,7 +3372,6 @@ async function loadCommentary(silentRefresh = false) {
     if (!silentRefresh) $('scoreContent').innerHTML = `<div class="notice">Failed to load commentary: ${esc(e.message)}</div>`;
   }
 }
-
 function renderMatchInfo() {
   const m = scoreCurrentMatch;
   if (m?.scoreProvider === 'espn') {
