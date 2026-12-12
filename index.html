@@ -2635,25 +2635,50 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     $('duration-time').innerText = isFinite(video.duration) && video.duration > 0 ? formatTime(video.duration) : 'LIVE';
   });
 
-  if (isDash) {
+ if (isDash) {
     if (typeof shaka === 'undefined' || !shaka.Player.isBrowserSupported()) {
       clearTimeout(warmupTimer);
-      if (loader) {
-        loader.style.display = 'flex';
-        loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
-        loader.querySelector('.player-loading-text').textContent = 'MPEG-DASH player not supported.';
+      if (!tryNextAvailableStream('DASH not supported', STREAM_FAILOVER_DELAY_MS)) {
+        if (loader) {
+          loader.style.display = 'flex';
+          loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
+          loader.querySelector('.player-loading-text').textContent = 'MPEG-DASH player not supported.';
+        }
       }
       return;
     }
     try {
       const player = new shaka.Player(video);
       window.activeShakaInstance = player;
+
+      const matchedCh = (channels || []).find(c =>
+        (c.url === rawStreamUrl) || (c.rawUrl === rawStreamUrl) || (c.name === streamTitle)
+      );
+      const jioCookieStr = matchedCh?.jioCookie || '';
+      const jioTok = matchedCh?.jioToken || '';
+      const mergedClearKeys = (matchedCh?.jioClearKeys && Object.keys(matchedCh.jioClearKeys).length)
+        ? matchedCh.jioClearKeys
+        : clearKeys;
+
+      const isJioStream = /jio\.com/i.test(cleanUrl) || Boolean(jioTok || jioCookieStr);
+      const T = shaka.net.NetworkingEngine.RequestType;
+
       player.getNetworkingEngine().registerRequestFilter((type, request) => {
-        request.headers['Referer'] = 'https://www.amazon.com/';
-        request.headers['Origin'] = 'https://www.amazon.com';
+        if (isJioStream) {
+          request.headers['Referer'] = 'https://www.jiotv.com/';
+          request.headers['User-Agent'] = 'Mozilla/5.0 (Linux; Android 11; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36';
+          if (jioCookieStr) request.headers['Cookie'] = jioCookieStr;
+          if ((type === T.MANIFEST || type === T.SEGMENT) && jioTok) {
+            request.uris = request.uris.map(u => appendJioTokenToUri(u, jioTok));
+          }
+        } else {
+          request.headers['Referer'] = 'https://www.amazon.com/';
+          request.headers['Origin'] = 'https://www.amazon.com';
+        }
       });
+
       const config = {
-        abr: { enabled: true, defaultBandwidthEstimate: 220000 },
+        abr: { enabled: true, defaultBandwidthEstimate: 250000 },
         streaming: {
           bufferingGoal: 15,
           rebufferingGoal: 2,
@@ -2662,28 +2687,30 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
           retryParameters: { maxAttempts: 5, baseDelay: 500, backoffFactor: 1.5 }
         }
       };
-      if (Object.keys(clearKeys).length > 0) config.drm = { clearKeys };
+      if (Object.keys(mergedClearKeys).length > 0) {
+        config.drm = { clearKeys: mergedClearKeys };
+      }
+
       player.configure(config);
       player.addEventListener('error', e => {
         const code = e.detail?.code;
-        if (code === 6012 || code === 3016 || code === 1001) {
+        if (!hasStartedPlayingOnce && (code === 6012 || code === 3016 || code === 1001)) {
           clearTimeout(warmupTimer);
-          if (loader) {
-            loader.style.display = 'flex';
-            loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
-            loader.querySelector('.player-loading-text').textContent = `DASH playback error (${code}). Check stream/DRM keys.`;
-          }
+          tryNextAvailableStream(`DASH error (${code})`, STREAM_FAILOVER_DELAY_MS);
         }
       });
+
       await player.load(cleanUrl);
       tryStartWhenBuffered();
       video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
     } catch (err) {
       clearTimeout(warmupTimer);
-      if (loader) {
-        loader.style.display = 'flex';
-        loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
-        loader.querySelector('.player-loading-text').textContent = `DASH load failed: ${err.message}`;
+      if (!tryNextAvailableStream('DASH load failed', STREAM_FAILOVER_DELAY_MS)) {
+        if (loader) {
+          loader.style.display = 'flex';
+          loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
+          loader.querySelector('.player-loading-text').textContent = `DASH load failed: ${err.message}`;
+        }
       }
     }
     return;
@@ -2889,29 +2916,64 @@ function appendCookieToMpdUrl(rawUrl, cookieStr) {
   }
 }
 
+function extractJioToken(cookieStr) {
+  const c = String(cookieStr || '').trim();
+  if (!c) return '';
+  return c.startsWith('__hdnea__=') ? c.slice(10) : c;
+}
+
+function appendJioTokenToUri(uri, token) {
+  if (!uri || !token) return uri;
+  if (uri.includes('__hdnea__=')) return uri;
+  const sep = uri.includes('?') ? '&' : '?';
+  return `${uri}${sep}__hdnea__=${token}`;
+}
+
+function parseSonuxsClearKeys(ch) {
+  const keysObj = {};
+  if (Array.isArray(ch?.sonuxs) && ch.sonuxs.length) {
+    ch.sonuxs.forEach(entry => {
+      if (typeof entry !== 'string') return;
+      const idx = entry.indexOf(':');
+      if (idx > 0) {
+        const kid = entry.slice(0, idx).trim().toLowerCase();
+        const key = entry.slice(idx + 1).trim().toLowerCase();
+        if (kid && key) keysObj[kid] = key;
+      }
+    });
+  }
+  if (!Object.keys(keysObj).length && ch?.key_id && ch?.key) {
+    keysObj[String(ch.key_id).trim().toLowerCase()] = String(ch.key).trim().toLowerCase();
+  }
+  return keysObj;
+}
+
 function buildSonyStarChannelEntry(ch, idx = 0) {
   const chName = String(ch.name || ch.title || `Channel ${idx + 1}`).trim();
-  const rawMpdUrl = String(ch.stream_url || ch.url || '').trim();
-  if (!rawMpdUrl) return null;
+  const baseMpd = String(ch.stream_url || ch.url || '').trim();
+  if (!baseMpd) return null;
 
-  const keysArr = Array.isArray(ch.sonuxs) && ch.sonuxs.length
-    ? ch.sonuxs.map(k => String(k || '').trim()).filter(Boolean)
-    : (ch.key_id && ch.key ? [`${String(ch.key_id).trim()}:${String(ch.key).trim()}`] : []);
-
-  const primaryKey = keysArr[0] || '';
-  const playUrl = buildStreamPlayUrl(rawMpdUrl, primaryKey);
+  const token = extractJioToken(ch.cookie || '');
+  const readyMpd = appendJioTokenToUri(baseMpd, token);
+  const keysObj = parseSonuxsClearKeys(ch);
+  const firstPair = Object.entries(keysObj)[0];
+  const drmPairText = firstPair ? `${firstPair[0]}:${firstPair[1]}` : '';
+  const playUrl = buildStreamPlayUrl(readyMpd, drmPairText);
 
   return {
     name: chName,
     id: String(ch.id || idx),
     group: /sony/i.test(chName) ? 'Sony Sports' : (/star/i.test(chName) ? 'Star Sports' : 'Sports TV'),
     langCategory: detectLanguageCategory('', '', chName),
-    logo: '',
-    favKey: `sonystar::${ch.id || chName}::${rawMpdUrl}`,
+    logo: ch.logo || '',
+    favKey: `sonystar::${ch.id || chName}::${baseMpd}`,
     url: playUrl,
     rawUrl: playUrl,
     type: 'dash',
-    isSony: false
+    isSony: false,
+    jioCookie: ch.cookie || '',
+    jioToken: token,
+    jioClearKeys: keysObj
   };
 }
 
