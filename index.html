@@ -2548,7 +2548,11 @@ async function loadScorecard() {
       }
     }
     renderScorecard();
-  } catch (e) { renderScorecard(); }
+    renderAll();
+  } catch (e) {
+    renderScorecard();
+    renderAll();
+  }
 }
 
 function parseEspnInnings(espnData) {
@@ -3000,6 +3004,7 @@ function renderScorecard() {
       html += '<div class="notice">Detailed innings scorecard is not yet published for this match.</div>';
     }
     $('scoreContent').innerHTML = html;
+	
     return;
   }
 
@@ -3013,7 +3018,10 @@ function renderScorecard() {
         <div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead><tbody>${bowlers.map(b => `<tr><td>${esc(b.bowlName || b.name || '')}</td><td>${esc(b.overs ?? '')}</td><td>${esc(b.maiden ?? '')}</td><td>${esc(b.runs ?? '')}</td><td>${esc(b.wickets ?? '')}</td><td>${esc(b.economy ?? '')}</td></tr>`).join('')}</tbody></table></div>
       </section>`;
   });
+  m.score1 = team1ScoreText;
+  m.score2 = team2ScoreText;
   $('scoreContent').innerHTML = html;
+  renderAll();
 }
 
 async function refreshScoreMini() {
