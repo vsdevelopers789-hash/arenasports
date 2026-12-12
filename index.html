@@ -146,13 +146,15 @@ button{cursor:pointer}
 .scoreModal{position:fixed;inset:0;background:rgba(2,5,12,0.92);backdrop-filter:blur(10px);z-index:95;display:none;overflow-y:auto;padding:16px}
 .scoreModal.show{display:block}
 .scoreBox{max-width:1050px;margin:20px auto;background:#0d1424;border:1px solid rgba(255,255,255,0.2);border-radius:20px;overflow:hidden}
-.scoreHead{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.1)}
+.scoreHead{display:flex;align-items:center;justify-content:space-between;padding:16px 22px;border-bottom:1px solid rgba(255,255,255,0.1);gap:10px;flex-wrap:wrap}
 .progressIndicator{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:800;color:#facc15}
 .blinkingRedDot{width:10px;height:10px;background-color:#ef4444;border-radius:50%;display:inline-block;animation:pulseDot 1.2s infinite ease-in-out}
 @keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:0.2;transform:scale(0.8)}}
 .progressDots span{opacity:0;animation:dotBlink 1.8s infinite}
 .progressDots span:nth-child(1){animation-delay:0s}.progressDots span:nth-child(2){animation-delay:0.3s}.progressDots span:nth-child(3){animation-delay:0.6s}
 @keyframes dotBlink{0%,20%{opacity:0}40%,80%{opacity:1}100%{opacity:0}}
+.openPlayerFromScoreBtn{border:0;border-radius:10px;background:var(--accent);color:#fff;padding:7px 13px;font-size:11.5px;font-weight:900;display:inline-flex;align-items:center;gap:6px;transition:.2s}
+.openPlayerFromScoreBtn:hover{transform:scale(1.04);box-shadow:0 0 14px rgba(124,58,237,0.5)}
 .scoreResultBanner{background:rgba(239,68,68,0.15);border:1px solid rgba(239,68,68,0.3);color:#ef4444;padding:12px 20px;font-size:15px;font-weight:900;text-align:center}
 .scoreTabs{display:flex;gap:8px;padding:12px 20px;border-bottom:1px solid rgba(255,255,255,0.08);flex-wrap:wrap}
 .scoreTabs button{border:1px solid rgba(255,255,255,0.15);background:#141d30;color:#cbd5e1;border-radius:20px;padding:8px 16px;font-size:12px;font-weight:700}
@@ -473,11 +475,12 @@ button{cursor:pointer}
         <h2 id="scoreTitle" style="margin:0">Match Centre</h2>
         <div class="sub" id="scoreSubtitle">Live Scorecard</div>
       </div>
-      <div id="liveProgressContainer" style="display:flex;align-items:center;gap:12px">
+      <div id="liveProgressContainer" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
         <div class="progressIndicator" id="progressIndicator">
           <span class="blinkingRedDot"></span>
           <span>Match in progress<span class="progressDots"><span>.</span><span>.</span><span>.</span></span></span>
         </div>
+        <button class="openPlayerFromScoreBtn" onclick="openMatchPlayerFromScoreboard()">▶ PLAYER</button>
         <button class="close" onclick="closeScoreboard()">×</button>
       </div>
     </div>
@@ -767,7 +770,7 @@ let matches = [], channels = [], activeGroup = 'All Channels', activeChannelProv
 let activeCricketFilter = 'all', activeFootballFilter = 'all', activeOthersFilter = 'all', searchTerm = '';
 let cricbuzzMatches = [], espnMatches = [], scoreCurrentMatch = null, scoreCurrentTab = 'scorecard';
 let scorePollTimer = null, scoreCardData = null, scoreMiniData = null, scoreCommRows = [], scoreStarNames = [], lastLockedBowler = null, heroAutoTimer = null;
-let activeMatchObj = null;
+let activeMatchObj = null, currentPlayingUrl = '';
 
 window.activeHlsInstance = null;
 window.activeShakaInstance = null;
@@ -837,7 +840,6 @@ function getMatchSlug(m) {
   return slugify(m.title || m.home);
 }
 
-// Clean URL builder: always sets "/#/match_slug/channel_slug" without duplicate pathname segments
 function updatePageUrl(slugPath, pageTitle, subChannelSlug = '') {
   const fullSlug = slugPath
     ? (subChannelSlug ? `${slugPath}/${subChannelSlug}` : slugPath)
@@ -1120,15 +1122,15 @@ function normTeam(v) {
   const cleaned = cleanTeamNameOnly(v);
   let x = String(cleaned || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/&/g, 'and').replace(/\bthe\b/g, ' ').replace(/[^a-z0-9]/g, '');
   const aliases = {
-    'mi': 'mumbaiindians', 'mumbaiindians': 'mumbaiindians', 'mierawriors': 'miemirates', 'miemirates': 'miemirates',
-    'sharjah': 'sharjahwarriorz', 'sharjahwarriorz': 'sharjahwarriorz',
+    'mi': 'mumbaiindians', 'mumbaiindians': 'mumbaiindians', 'mierawriors': 'miemirates', 'miemirates': 'miemirates', 'mie': 'miemirates',
+    'sharjah': 'sharjahwarriorz', 'sharjahwarriorz': 'sharjahwarriorz', 'sw': 'sharjahwarriorz',
     'rcb': 'royalchallengersbengaluru', 'pbks': 'punjabkings', 'dc': 'delhicapitals',
     'kkr': 'kolkataknightriders', 'csk': 'chennaisuperkings', 'srh': 'sunrisershyderabad', 'rr': 'rajasthanroyals',
     'ind': 'india', 'pak': 'pakistan', 'aus': 'australia', 'eng': 'england', 'sa': 'southafrica', 'rsa': 'southafrica',
     'nz': 'newzealand', 'wi': 'westindies', 'sl': 'srilanka', 'ban': 'bangladesh', 'bd': 'bangladesh', 'afg': 'afghanistan',
     'unitedarabemirates': 'uae', 'emirates': 'uae', 'bhutan': 'bhutan', 'bhu': 'bhutan', 'maldives': 'maldives',
     'bpu19': 'bagmatiprovinceunder19s', 'gpu19': 'gandakiprovinceunder19s', 'kpu19': 'koshiprovinceunder19s', 'mpu19': 'madheshprovinceunder19s',
-    'dubaicapitals': 'dubaicapitals', 'dbc': 'dubaicapitals'
+    'dubaicapitals': 'dubaicapitals', 'dbc': 'dubaicapitals', 'gg': 'gulfgiants', 'dv': 'desertvipers', 'adkr': 'abudhabiknightriders'
   };
   return aliases[x] || x;
 }
@@ -1255,12 +1257,16 @@ function parseEspnCricketHeader(data) {
 }
 
 function findBestCricketMatch(m, candidateList) {
-  const m1 = normTeam(m.home), m2 = normTeam(m.away);
+  const mSplit = splitSeriesAndTwoTeams(m.title, m.home, m.away, m.competition, m.source);
+  const m1 = normTeam(m.home) || normTeam(mSplit.home);
+  const m2 = normTeam(m.away) || normTeam(mSplit.away);
   if (!m1 || !m2) return null;
   const mSeries = normSeries(m.seriesName || m.competition);
   let best = null, bestScore = -1;
   for (const cand of candidateList) {
-    const c1 = normTeam(cand.home), c2 = normTeam(cand.away);
+    const cSplit = splitSeriesAndTwoTeams(cand.matchDesc, cand.home, cand.away, cand.seriesName, cand.provider);
+    const c1 = normTeam(cand.home) || normTeam(cSplit.home);
+    const c2 = normTeam(cand.away) || normTeam(cSplit.away);
     if (!c1 || !c2) continue;
     const samePair = (m1 === c1 && m2 === c2) || (m1 === c2 && m2 === c1);
     if (!samePair) continue;
@@ -1321,6 +1327,7 @@ function cricbuzzSummary(c, m) {
   return normTeam(c.home) === normTeam(m.home) ? [t1, t2].filter(Boolean).join('  •  ') : [t2, t1].filter(Boolean).join('  •  ');
 }
 
+// Strict Cricbuzz-first priority: never fall back to ESPN when Cricbuzz has the match
 async function loadScoreboardFeeds() {
   const [cbRes, espnRes] = await Promise.allSettled([
     fetch(WORKER + '/api/cricket/home', { cache: 'no-store' }),
@@ -1344,6 +1351,8 @@ async function loadScoreboardFeeds() {
     let c = findBestCricketMatch(m, cricbuzzMatches);
     if (c) {
       m.scoreProvider = 'cricbuzz';
+      m.espnMatchId = null;
+      m.espnMatch = null;
       m.cricbuzzMatchId = c.id;
       m.cricbuzzMatch = c;
       m.cricbuzzSummary = cricbuzzSummary(c, m);
@@ -1362,15 +1371,15 @@ async function loadScoreboardFeeds() {
       }
       m.logo1 = resolveTeamOrCountryLogo(m.home, m.logo1);
       m.logo2 = resolveTeamOrCountryLogo(m.away, m.logo2);
-
-      // Do NOT fall back to ESPN when Cricbuzz already matched this fixture
       continue;
     }
 
-    // 2. Fallback to ESPN ONLY when match is not found on Cricbuzz
+    // 2. Fallback to ESPN ONLY when match is NOT found on Cricbuzz
     let esp = findBestCricketMatch(m, espnMatches);
     if (esp) {
       m.scoreProvider = 'espn';
+      m.cricbuzzMatchId = null;
+      m.cricbuzzMatch = null;
       m.espnMatchId = esp.id;
       m.espnLeagueId = esp.leagueId;
       m.espnLink = esp.link || '';
@@ -1431,7 +1440,6 @@ async function loadSources() {
   $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
 }
 
-// Parse "#/match_slug/channel_slug" or "/match_slug/channel_slug" or "/match_slug#/channel_slug"
 function getRequestedRouteParts() {
   const hashRaw = window.location.hash.replace(/^#\/?/, '').trim();
   const pathRaw = (!window.location.pathname.startsWith('/api/'))
@@ -1465,14 +1473,16 @@ function handleDirectUrlRouting() {
   const { primarySlug, channelSlug } = getRequestedRouteParts();
   if (!primarySlug) return;
 
-  // 1. Match slug (e.g., sharjah_warriorz_vs_mi_emirates/sonu_willow_v5_bombay_server)
   const m = matches.find(x => getMatchSlug(x) === primarySlug);
   if (m) {
-    openMatchById(m.id, channelSlug);
+    if (channelSlug === 'scorecard') {
+      openScoreboard(m);
+    } else {
+      openMatchById(m.id, channelSlug);
+    }
     return;
   }
 
-  // 2. Live TV provider ("sony" or "iptv") with channelSlug
   if ((primarySlug === 'sony' || primarySlug === 'iptv') && channelSlug) {
     if (activeChannelProvider === primarySlug && channels && channels.length) {
       const ch = channels.find(c => slugify(c.name) === channelSlug);
@@ -1483,7 +1493,6 @@ function handleDirectUrlRouting() {
     return;
   }
 
-  // 3. Direct single channel slug match
   if (primarySlug === slugify(individual.name)) {
     playIndividual();
     return;
@@ -1651,7 +1660,36 @@ function openMatchById(id, preferredChannelSlug = '') {
 }
 
 function openScoreboardForActiveMatch() {
-  if (activeMatchObj && (activeMatchObj.cricbuzzMatchId || activeMatchObj.espnMatchId)) openScoreboard(activeMatchObj);
+  if (activeMatchObj && (activeMatchObj.cricbuzzMatchId || activeMatchObj.espnMatchId)) {
+    // Keep background video playing continuously while viewing scorecard
+    openScoreboard(activeMatchObj);
+  }
+}
+
+function openMatchPlayerFromScoreboard() {
+  const m = scoreCurrentMatch || activeMatchObj;
+  if (!m) return;
+
+  $('scoreModal').classList.remove('show');
+  if (scorePollTimer) clearInterval(scorePollTimer);
+
+  // If this exact match is already playing in background, reveal player without restarting video
+  const hasActiveMedia = Boolean($('main-video') || $('main-iframe'));
+  if (activeMatchObj && activeMatchObj.id === m.id && hasActiveMedia) {
+    const matchSlug = getMatchSlug(m);
+    const activeStreamBtn = document.querySelector('#streamList .streamBtn.active');
+    const activeStreamText = activeStreamBtn ? activeStreamBtn.querySelector('span')?.textContent : '';
+    const chSlug = slugify(activeStreamText || m.streams?.[0]?.name || '');
+    updatePageUrl(matchSlug, `${m.home} vs ${m.away || ''}`, chSlug);
+    $('playerModal').classList.add('show');
+    $('playerModal').scrollTo({ top: 0, behavior: 'smooth' });
+    const v = $('main-video');
+    if (v && v.paused) v.play().catch(() => {});
+    return;
+  }
+
+  // Otherwise navigate directly to the match player & streams view
+  openMatchById(m.id);
 }
 
 function openPlayerModal(title, sub, streams, autoStartFirst = true, baseRouteSlug = '', preferredChannelSlug = '') {
@@ -2449,6 +2487,10 @@ async function openScoreboard(m) {
   if (!m?.cricbuzzMatchId && !m?.espnMatchId) return;
   scoreCurrentMatch = m; scoreCurrentTab = 'scorecard';
   scoreMiniData = null; scoreCommRows = []; scoreStarNames = []; lastLockedBowler = null;
+
+  // Update URL to "#/match_slug/scorecard"
+  updatePageUrl(getMatchSlug(m), `${m.home} vs ${m.away || ''} • Scorecard`, 'scorecard');
+
   $('scoreTitle').textContent = `${m.home} ${m.away ? 'vs ' + m.away : ''}`;
   const subSource = m.scoreProvider === 'espn' ? 'ESPN Cricinfo' : 'Cricbuzz';
   $('scoreSubtitle').textContent = `${m.cricbuzzMatch?.seriesName || m.espnMatch?.seriesName || m.competition || 'Match Centre'} • ${subSource}`;
@@ -2486,14 +2528,20 @@ async function loadScorecard() {
       ]);
       if (scRes.status === 'fulfilled') {
         const txt = await scRes.value.text();
-        if (txt && !txt.trim().startsWith('<')) scoreCardData = JSON.parse(txt);
+        if (txt && !txt.trim().startsWith('<')) {
+          scoreCardData = JSON.parse(txt);
+          if (scoreCardData?.miniscore) scoreMiniData = scoreCardData.miniscore;
+          if (Array.isArray(scoreCardData?.starNames) && scoreCardData.starNames.length) scoreStarNames = scoreCardData.starNames;
+        }
       }
       if (commRes.status === 'fulfilled') {
         const cTxt = await commRes.value.text();
         if (cTxt && !cTxt.trim().startsWith('<')) {
           const parsedComm = JSON.parse(cTxt);
-          scoreMiniData = parsedComm.miniscore || (parsedComm.batsmanStriker ? parsedComm : null);
-          if (Array.isArray(parsedComm.starNames)) scoreStarNames = parsedComm.starNames;
+          if (parsedComm.miniscore || parsedComm.batsmanStriker) {
+            scoreMiniData = parsedComm.miniscore || parsedComm;
+          }
+          if (Array.isArray(parsedComm.starNames) && parsedComm.starNames.length) scoreStarNames = parsedComm.starNames;
           const rows = extractCommentaryRows(parsedComm);
           if (rows.length) scoreCommRows = rows;
         }
@@ -2668,24 +2716,23 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
       if (!bowlers.length) {
         const allBowls = Object.values(bowl.bowlersData || latestInn.bowlersData || {});
         if (allBowls.length) {
-          const starBw = allBowls.find(bw => {
+          let activeBw = allBowls.find(bw => {
             const rawB = String(bw.bowlName || bw.name || '');
             return rawB.includes('*') || isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames);
           });
-          if (starBw) {
-            const lockedObj = {
-              name: String(starBw.bowlName || starBw.name || '').replace(/\*+$/, '').trim(),
-              overs: starBw.overs ?? 0,
-              runs: starBw.runs ?? 0,
-              wickets: starBw.wickets ?? 0,
-              onStrike: true
-            };
-            lastLockedBowler = lockedObj;
-            bowlers.push(lockedObj);
-          } else if (lastLockedBowler) {
-            bowlers.push(lastLockedBowler);
-          } else {
-            const activeBw = allBowls.find(bw => String(bw.overs || '').includes('.')) || allBowls[allBowls.length - 1];
+          if (!activeBw && Array.isArray(scoreCommRows) && scoreCommRows.length) {
+            const firstTxt = formatCricbuzzCommText(scoreCommRows[0].commText || scoreCommRows[0].commentary || '', scoreCommRows[0].commentaryFormats);
+            const bMatch = firstTxt.match(/^([A-Za-z\s.'-]+?)\s+to\s+/i);
+            if (bMatch && bMatch[1]) {
+              const cBowler = bMatch[1].trim().toLowerCase();
+              activeBw = allBowls.find(bw => String(bw.bowlName || bw.name || '').toLowerCase().includes(cBowler));
+            }
+          }
+          if (!activeBw) {
+            activeBw = [...allBowls].reverse().find(bw => String(bw.overs || '').includes('.')) || allBowls[allBowls.length - 1];
+          }
+
+          if (activeBw) {
             const lockedObj = {
               name: String(activeBw.bowlName || activeBw.name || '').replace(/\*+$/, '').trim(),
               overs: activeBw.overs ?? 0,
@@ -2695,6 +2742,8 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
             };
             lastLockedBowler = lockedObj;
             bowlers.push(lockedObj);
+          } else if (lastLockedBowler) {
+            bowlers.push(lastLockedBowler);
           }
         }
       }
@@ -2738,7 +2787,7 @@ function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
       if (!bowlers.length) {
         if (lastLockedBowler) bowlers.push(lastLockedBowler);
         else if (latestInn.bowlers.length) {
-          const bw = latestInn.bowlers.find(x => String(x.name || '').includes('*') || String(x.overs || '').includes('.')) || latestInn.bowlers[latestInn.bowlers.length - 1];
+          const bw = latestInn.bowlers.find(x => String(x.name || '').includes('*')) || [...latestInn.bowlers].reverse().find(x => String(x.overs || '').includes('.')) || latestInn.bowlers[latestInn.bowlers.length - 1];
           const espBwObj = { name: String(bw.name || '').replace(/\*+$/, '').trim(), overs: bw.overs, runs: bw.runs ?? 0, wickets: bw.wickets, onStrike: true };
           lastLockedBowler = espBwObj;
           bowlers.push(espBwObj);
@@ -2990,14 +3039,18 @@ async function refreshScoreMini() {
     ]);
     if (scRes.status === 'fulfilled') {
       const sTxt = await scRes.value.text();
-      if (sTxt && !sTxt.trim().startsWith('<')) scoreCardData = JSON.parse(sTxt);
+      if (sTxt && !sTxt.trim().startsWith('<')) {
+        scoreCardData = JSON.parse(sTxt);
+        if (scoreCardData?.miniscore) scoreMiniData = scoreCardData.miniscore;
+        if (Array.isArray(scoreCardData?.starNames) && scoreCardData.starNames.length) scoreStarNames = scoreCardData.starNames;
+      }
     }
     if (commRes.status === 'fulfilled') {
       const cTxt = await commRes.value.text();
       if (cTxt && !cTxt.trim().startsWith('<')) {
         const d = JSON.parse(cTxt);
-        scoreMiniData = d.miniscore || (d.batsmanStriker ? d : null);
-        if (Array.isArray(d.starNames)) scoreStarNames = d.starNames;
+        if (d.miniscore || d.batsmanStriker) scoreMiniData = d.miniscore || d;
+        if (Array.isArray(d.starNames) && d.starNames.length) scoreStarNames = d.starNames;
         const rows = extractCommentaryRows(d);
         if (rows.length) scoreCommRows = rows;
       }
@@ -3176,8 +3229,21 @@ function renderMatchInfo() {
 function closeScoreboard() {
   $('scoreModal').classList.remove('show');
   if (scorePollTimer) clearInterval(scorePollTimer);
+  const m = scoreCurrentMatch;
   scoreCurrentMatch = null;
-  updatePageUrl('', 'ARENA — Premium Sports Live OTT');
+
+  // Keep player URL and background playback intact if player modal is still open
+  if ($('playerModal').classList.contains('show') && activeMatchObj) {
+    const matchSlug = getMatchSlug(activeMatchObj);
+    const activeStreamBtn = document.querySelector('#streamList .streamBtn.active');
+    const chSlug = slugify(activeStreamBtn?.querySelector('span')?.textContent || activeMatchObj.streams?.[0]?.name || '');
+    updatePageUrl(matchSlug, `${activeMatchObj.home} vs ${activeMatchObj.away || ''}`, chSlug);
+    const v = $('main-video');
+    if (v && v.paused) v.play().catch(() => {});
+    return;
+  }
+
+  if (m) updatePageUrl('', 'ARENA — Premium Sports Live OTT');
 }
 
 async function loadNews() {
