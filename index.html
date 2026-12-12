@@ -2440,7 +2440,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   const vContainer = $('v-container'), pControls = $('player-controls'), loader = $('player-loading-overlay');
   if (!vContainer) return;
 
-  clearTimeout(fallbackTimer); clearTimeout(warmupTimer); clearInterval(stallWatchTimer);
+  clearTimeout(fallbackTimer); clearTimeout(warmupTimer); clearInterval(stallWatchTimer); clearPendingFailoverTimer();
   manualQualityOverride = null;
 
   if (window.activeHlsInstance) { try { window.activeHlsInstance.destroy(); } catch (_) {} window.activeHlsInstance = null; }
@@ -2451,7 +2451,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   $('locked-ui').style.display = 'none';
   if (loader) {
     loader.style.display = 'flex';
-    const t = loader.querySelector('.player-loading-text'); if (t) t.textContent = 'Warming 10s buffer at 240p...';
+    const t = loader.querySelector('.player-loading-text'); if (t) t.textContent = 'Warming buffer at 240p...';
     const h = loader.querySelector('.player-loading-title'); if (h) h.textContent = '240p Buffer Warmup';
   }
   if (pControls) { pControls.style.display = 'flex'; pControls.classList.add('show'); }
@@ -2485,7 +2485,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
   const path = (() => { try { return new URL(cleanUrl).pathname.toLowerCase(); } catch (_) { return cleanUrl.toLowerCase().split('?')[0]; } })();
   const isDash = path.endsWith('.mpd') || /\.mpd(?:$|[?#])/i.test(cleanUrl) || Object.keys(clearKeys).length > 0;
-  const isHls = !isDash && (/\.m3u8?(?:$|[?#])/i.test(cleanUrl) || /\.m3u8?\?/i.test(cleanUrl));
+  const isHls = !isDash && (/\.m3u8?(?:$|[?#])/i.test(cleanUrl) || /\.m3u8?\?/i.test(cleanUrl) || activeChannelProvider === 'iptv' || activeChannelProvider === 'sony' || isSony);
 
   if ((cleanUrl.includes(".php") && !cleanUrl.includes(".m3u8")) || cleanUrl.includes("youtube.com") || cleanUrl.includes("youtu.be")) {
     switchToIframe(cleanUrl, streamTitle); return;
@@ -2503,51 +2503,74 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   video.style.cssText = 'display:block;width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;background:#000;';
   vContainer.prepend(video);
 
-  initPlayerAudioBoost(video);
   setupCustomPlayerGestures();
 
   let bufferReady = false;
-  const has10sBuffer = () => {
+  let hasStartedPlayingOnce = false;
+
+  const hasEnoughBuffer = () => {
     try {
       const b = video.buffered;
       if (!b || b.length === 0) return false;
       const cur = video.currentTime || 0;
-      for (let i = 0; i < b.length; i++) { if (b.start(i) <= cur + 0.5 && (b.end(i) - cur) >= 9.5) return true; }
+      for (let i = 0; i < b.length; i++) {
+        if (b.start(i) <= cur + 1.0 && (b.end(i) - cur) >= 4.0) return true;
+      }
     } catch (_) {}
-    return false;
+    return video.readyState >= 3;
   };
 
-  const tryStartWhen10sBuffered = () => {
-    if (bufferReady) return;
-    if (has10sBuffer()) {
-      bufferReady = true; clearTimeout(warmupTimer);
-      if (loader) loader.style.display = 'none';
-      const playBtn = $('p-play-btn'); if (playBtn) playBtn.className = "fa-solid fa-pause";
-      if (!manualQualityOverride) applyAdaptiveQualityRange(144, 9999);
-      video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
-    }
-  };
-
-  warmupTimer = setTimeout(() => {
-    const hasAnyFrameOrBuffer = (video.readyState >= 2) || has10sBuffer();
-    if (!hasAnyFrameOrBuffer && tryNextAvailableStream('Stream blank / timed out')) {
-      return;
-    }
-    bufferReady = true;
-    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 9999);
+  const releaseLoaderAndPlay = () => {
+    clearTimeout(warmupTimer);
     if (loader) loader.style.display = 'none';
     const playBtn = $('p-play-btn'); if (playBtn) playBtn.className = "fa-solid fa-pause";
+    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 9999);
     video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
-  }, 10000);
+  };
 
-  video.addEventListener('progress', tryStartWhen10sBuffered);
-  video.addEventListener('canplaythrough', tryStartWhen10sBuffered);
-  video.addEventListener('playing', () => { const pb = $('p-play-btn'); if (pb) pb.className = "fa-solid fa-pause"; if (bufferReady && loader) loader.style.display = 'none'; });
-  video.addEventListener('pause', () => { const pb = $('p-play-btn'); if (pb) pb.className = "fa-solid fa-play"; });
+  const tryStartWhenBuffered = () => {
+    if (bufferReady) return;
+    if (hasEnoughBuffer() || video.readyState >= 2) {
+      bufferReady = true;
+      releaseLoaderAndPlay();
+    }
+  };
+
+  // Start quickly once initial buffer is ready, or after 5s warmup
+  warmupTimer = setTimeout(() => {
+    bufferReady = true;
+    const hasAnyFrameOrBuffer = (video.readyState >= 2) || hasEnoughBuffer() || hasStartedPlayingOnce;
+    if (!hasAnyFrameOrBuffer) {
+      tryNextAvailableStream('Stream taking too long to load', STREAM_FAILOVER_DELAY_MS);
+    }
+    releaseLoaderAndPlay();
+  }, 5000);
+
+  video.addEventListener('loadedmetadata', () => {
+    if (!bufferReady && video.readyState >= 1) {
+      tryStartWhenBuffered();
+    }
+  });
+  video.addEventListener('canplay', tryStartWhenBuffered);
+  video.addEventListener('progress', tryStartWhenBuffered);
+  video.addEventListener('canplaythrough', tryStartWhenBuffered);
+
+  video.addEventListener('playing', () => {
+    hasStartedPlayingOnce = true;
+    bufferReady = true;
+    clearPendingFailoverTimer();
+    const pb = $('p-play-btn'); if (pb) pb.className = "fa-solid fa-pause";
+    if (loader) loader.style.display = 'none';
+  });
+
+  video.addEventListener('pause', () => {
+    const pb = $('p-play-btn'); if (pb) pb.className = "fa-solid fa-play";
+  });
 
   video.addEventListener('error', () => {
+    if (hasStartedPlayingOnce && video.readyState >= 2) return;
     clearTimeout(warmupTimer);
-    if (!tryNextAvailableStream('Video source error')) {
+    if (!tryNextAvailableStream('Video source error', STREAM_FAILOVER_DELAY_MS)) {
       if (loader) {
         loader.style.display = 'flex';
         loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
@@ -2556,29 +2579,37 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     }
   });
 
-  video.addEventListener('waiting', () => {
+  const nudgePlaybackSmoothly = () => {
     if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-    if (window.activeHlsInstance) { try { window.activeHlsInstance.startLoad(); } catch (_) {} }
-    video.play().catch(() => {});
-  });
+    if (window.activeHlsInstance) {
+      try {
+        window.activeHlsInstance.startLoad();
+        if (window.activeHlsInstance.liveSyncPosition && Math.abs((window.activeHlsInstance.liveSyncPosition - video.currentTime)) > 12) {
+          video.currentTime = window.activeHlsInstance.liveSyncPosition;
+        }
+      } catch (_) {}
+    }
+    if (video.paused && !video.ended) {
+      video.play().catch(() => {});
+    }
+  };
 
-  video.addEventListener('stalled', () => {
-    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-    if (window.activeHlsInstance) { try { window.activeHlsInstance.startLoad(); } catch (_) {} }
-    video.play().catch(() => {});
-  });
+  video.addEventListener('waiting', nudgePlaybackSmoothly);
+  video.addEventListener('stalled', nudgePlaybackSmoothly);
 
   let lastTime = -1, stuckTicks = 0;
   stallWatchTimer = setInterval(() => {
     if (!video || video.paused || video.ended) return;
     const cur = video.currentTime || 0;
-    if (Math.abs(cur - lastTime) < 0.08) {
+    if (Math.abs(cur - lastTime) < 0.05) {
       stuckTicks++;
-      if (stuckTicks >= 2 && !manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-      if (stuckTicks >= 4) { video.play().catch(() => {}); if (window.activeHlsInstance) { try { window.activeHlsInstance.startLoad(); } catch (_) {} } }
-      if (stuckTicks >= 8 && cur === 0) {
+      if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
+      if (stuckTicks >= 2) {
+        nudgePlaybackSmoothly();
+      }
+      if (stuckTicks >= 12 && !hasStartedPlayingOnce && video.readyState < 2) {
         clearInterval(stallWatchTimer);
-        tryNextAvailableStream('Stream frozen at start');
+        tryNextAvailableStream('Stream frozen', STREAM_FAILOVER_DELAY_MS);
       }
     } else {
       stuckTicks = 0;
@@ -2588,7 +2619,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   }, 1500);
 
   video.addEventListener('timeupdate', () => {
-    tryStartWhen10sBuffered();
+    tryStartWhenBuffered();
     $('seek-slider').value = (video.currentTime / video.duration) * 100 || 0;
     $('current-time').innerText = formatTime(video.currentTime);
     $('duration-time').innerText = isFinite(video.duration) && video.duration > 0 ? formatTime(video.duration) : 'LIVE';
@@ -2597,7 +2628,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (isDash) {
     if (typeof shaka === 'undefined' || !shaka.Player.isBrowserSupported()) {
       clearTimeout(warmupTimer);
-      if (!tryNextAvailableStream('DASH not supported')) {
+      if (!tryNextAvailableStream('DASH not supported', STREAM_FAILOVER_DELAY_MS)) {
         if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = 'MPEG-DASH player not supported.'; }
       }
       return;
@@ -2607,26 +2638,25 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       window.activeShakaInstance = player;
       player.getNetworkingEngine().registerRequestFilter((type, request) => { request.headers['Referer'] = 'https://www.amazon.com/'; request.headers['Origin'] = 'https://www.amazon.com'; });
       const config = {
-        abr: { enabled: true, defaultBandwidthEstimate: 220000, minHeight: 144, maxHeight: 240 },
-        streaming: { bufferingGoal: 15, rebufferingGoal: 2, bufferBehind: 30, jumpLargeGaps: true, retryParameters: { maxAttempts: 4, baseDelay: 400, backoffFactor: 1.5 } }
+        abr: { enabled: true, defaultBandwidthEstimate: 250000, minHeight: 144, maxHeight: 240 },
+        streaming: { bufferingGoal: 20, rebufferingGoal: 1.5, bufferBehind: 30, jumpLargeGaps: true, retryParameters: { maxAttempts: 5, baseDelay: 400, backoffFactor: 1.4 } }
       };
       if (Object.keys(clearKeys).length > 0) config.drm = { clearKeys };
       player.configure(config);
       player.addEventListener('error', e => {
         const code = e.detail?.code || 0;
         if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-        if (code === 6012 || code === 3016 || code >= 4000 || (code >= 1000 && code < 2000)) {
+        if (!hasStartedPlayingOnce && (code === 6012 || code === 3016 || code >= 4000 || (code >= 1000 && code < 2000))) {
           clearTimeout(warmupTimer);
-          if (tryNextAvailableStream(`DASH error (${code})`)) return;
-          if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = `DASH playback error (${code}). Check DRM keys.`; }
+          tryNextAvailableStream(`DASH error (${code})`, STREAM_FAILOVER_DELAY_MS);
         }
       });
       await player.load(cleanUrl);
-      tryStartWhen10sBuffered();
+      tryStartWhenBuffered();
       video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
     } catch (err) {
       clearTimeout(warmupTimer);
-      if (!tryNextAvailableStream('DASH load failed')) {
+      if (!tryNextAvailableStream('DASH load failed', STREAM_FAILOVER_DELAY_MS)) {
         if (loader) { loader.style.display = 'flex'; loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR'; loader.querySelector('.player-loading-text').textContent = `DASH load failed: ${err.message}`; }
       }
     }
@@ -2635,42 +2665,64 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
   if (isHls) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-      let fatalRetries = 0;
+      let mediaRecoveries = 0;
       const hlsInst = new Hls({
-        enableWorker: true, lowLatencyMode: false, maxBufferLength: 16, maxMaxBufferLength: 25,
-        startLevel: 0, capLevelToPlayerSize: false, fragLoadingMaxRetry: 3, manifestLoadingMaxRetry: 3, levelLoadingMaxRetry: 3,
+        enableWorker: true,
+        lowLatencyMode: false,
+        backBufferLength: 15,
+        maxBufferLength: 24,
+        maxMaxBufferLength: 36,
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 8,
+        startLevel: 0,
+        capLevelToPlayerSize: false,
+        manifestLoadingTimeOut: 12000,
+        manifestLoadingMaxRetry: 5,
+        levelLoadingTimeOut: 12000,
+        levelLoadingMaxRetry: 5,
+        fragLoadingTimeOut: 12000,
+        fragLoadingMaxRetry: 6,
         xhrSetup: (xhr, reqUrl) => {
           xhr.withCredentials = false;
-          if (playTargetUrl.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) xhr.open('GET', 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(reqUrl), true);
-          Object.entries(requestHeaders || {}).forEach(([k, v]) => { if (!/^(cookie|user-agent|referer|origin|host|content-length)$/i.test(k)) xhr.setRequestHeader(k, String(v)); });
+          if (playTargetUrl.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) {
+            xhr.open('GET', 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(reqUrl), true);
+          }
+          Object.entries(requestHeaders || {}).forEach(([k, v]) => {
+            if (!/^(cookie|user-agent|referer|origin|host|content-length)$/i.test(k)) {
+              try { xhr.setRequestHeader(k, String(v)); } catch (_) {}
+            }
+          });
         }
       });
       window.activeHlsInstance = hlsInst;
       hlsInst.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
-        if (Array.isArray(data?.levels) && data.levels.length > 0) { const idx240 = pickClosestHlsLevelIndex(data.levels, 240); hlsInst.startLevel = idx240; hlsInst.currentLevel = idx240; }
-        tryStartWhen10sBuffered();
+        if (Array.isArray(data?.levels) && data.levels.length > 0) {
+          const idx240 = pickClosestHlsLevelIndex(data.levels, 240);
+          hlsInst.startLevel = idx240;
+          hlsInst.currentLevel = idx240;
+        }
+        tryStartWhenBuffered();
         video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+      });
+      hlsInst.on(Hls.Events.FRAG_BUFFERED, () => {
+        tryStartWhenBuffered();
       });
       hlsInst.on(Hls.Events.ERROR, (_e, data) => {
         if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
         if (data && data.fatal) {
-          fatalRetries++;
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && fatalRetries <= 1) {
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 3) {
+            mediaRecoveries++;
             try { hlsInst.recoverMediaError(); } catch (_) {}
-            setTimeout(() => {
-              if (video.readyState < 2) {
-                clearTimeout(warmupTimer);
-                tryNextAvailableStream('HLS media error');
-              }
-            }, 2500);
+            video.play().catch(() => {});
+          } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            try { hlsInst.startLoad(); } catch (_) {}
+            if (!hasStartedPlayingOnce) {
+              tryNextAvailableStream('HLS network slow/unavailable', STREAM_FAILOVER_DELAY_MS);
+            }
           } else {
-            clearTimeout(warmupTimer);
-            if (!tryNextAvailableStream('HLS stream unavailable')) {
-              if (loader) {
-                loader.style.display = 'flex';
-                loader.querySelector('.player-loading-title').textContent = 'STREAM ERROR';
-                loader.querySelector('.player-loading-text').textContent = 'All HLS servers unavailable.';
-              }
+            try { hlsInst.startLoad(); } catch (_) {}
+            if (!hasStartedPlayingOnce) {
+              tryNextAvailableStream('HLS stream unavailable', STREAM_FAILOVER_DELAY_MS);
             }
           }
         }
@@ -2681,7 +2733,9 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       video.src = playTargetUrl;
       video.load();
       video.play().catch(() => {
-        tryNextAvailableStream('Native HLS playback failed');
+        if (!hasStartedPlayingOnce) {
+          tryNextAvailableStream('Native HLS playback failed', STREAM_FAILOVER_DELAY_MS);
+        }
       });
     }
     return;
@@ -2693,7 +2747,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     switchToIframe(cleanUrl, streamTitle);
   });
 }
-
 async function stopVideoEngineOnly() {
   clearTimeout(fallbackTimer); clearTimeout(warmupTimer); clearInterval(stallWatchTimer);
   const vContainer = $('v-container'), video = $('main-video');
