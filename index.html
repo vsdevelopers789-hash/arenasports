@@ -1486,6 +1486,10 @@ async function loadSources() {
 
   matches = sortMatchesCategoryAndChronological(matches);
   renderAll();
+  if (activeMatchObj) {
+    const refreshedActive = matches.find(x => x.id === activeMatchObj.id);
+    if (refreshedActive) silentSyncActiveMatchStreams(refreshedActive);
+  }
   renderHeroCarousel();
   handleDirectUrlRouting();
 
@@ -1798,6 +1802,57 @@ function openPlayerModal(title, sub, streams, autoStartFirst = true, baseRouteSl
     targetBtn.click();
   } else if (autoStartFirst) {
     list.firstChild?.click();
+  }
+}
+
+function silentSyncActiveMatchStreams(updatedMatch) {
+  if (!updatedMatch || !activeMatchObj || activeMatchObj.id !== updatedMatch.id) return;
+  activeMatchObj = updatedMatch;
+
+  const list = $('streamList');
+  if (!list) return;
+
+  const activeBtn = list.querySelector('.streamBtn.active');
+  const currentActiveUrl = activeBtn?.dataset?.playUrl || currentPlayingUrl || '';
+  const newStreams = updatedMatch.streams || [];
+
+  // Update server buttons silently without stopping current video
+  list.innerHTML = '';
+  let matchedActiveBtn = null;
+
+  newStreams.forEach((s, i) => {
+    const channelLabel = s.name || ('STREAM ' + (i + 1));
+    const playUrl = (s.url || s.rawUrl || '').trim();
+    const fmt = (s.type === 'dash' || /\.mpd/i.test(playUrl)) ? 'DASH' : 'HLS';
+    const b = document.createElement('button');
+    b.className = 'streamBtn';
+    b.dataset.playUrl = playUrl;
+    b.innerHTML = `<span>${esc(channelLabel)}</span><span class="streamFormatBadge">${fmt}</span>`;
+    b.onclick = () => {
+      list.querySelectorAll('.streamBtn').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      if (currentPlayingUrl !== playUrl) {
+        currentPlayingUrl = playUrl;
+        startUniversalCustomPlayer(playUrl, channelLabel, s.headers || {}, s.isSony === true);
+      }
+    };
+    if (playUrl && playUrl === currentActiveUrl) {
+      b.classList.add('active');
+      matchedActiveBtn = b;
+    }
+    list.appendChild(b);
+  });
+
+  // If the previously playing stream URL is no longer in the list or changed, switch smoothly to the new stream URL
+  if (!matchedActiveBtn && newStreams.length > 0) {
+    const firstNew = newStreams[0];
+    const nextUrl = (firstNew.url || firstNew.rawUrl || '').trim();
+    if (nextUrl && nextUrl !== currentPlayingUrl) {
+      currentPlayingUrl = nextUrl;
+      const firstBtn = list.firstChild;
+      if (firstBtn) firstBtn.classList.add('active');
+      startUniversalCustomPlayer(nextUrl, firstNew.name || 'Live Stream', firstNew.headers || {}, firstNew.isSony === true);
+    }
   }
 }
 
@@ -2267,6 +2322,18 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   video.addEventListener('playing', () => { const pb = $('p-play-btn'); if (pb) pb.className = "fa-solid fa-pause"; if (bufferReady && loader) loader.style.display = 'none'; });
   video.addEventListener('pause', () => { const pb = $('p-play-btn'); if (pb) pb.className = "fa-solid fa-play"; });
 
+  video.addEventListener('waiting', () => {
+    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
+    if (window.activeHlsInstance) { try { window.activeHlsInstance.startLoad(); } catch (_) {} }
+    video.play().catch(() => {});
+  });
+
+  video.addEventListener('stalled', () => {
+    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
+    if (window.activeHlsInstance) { try { window.activeHlsInstance.startLoad(); } catch (_) {} }
+    video.play().catch(() => {});
+  });
+
   let lastTime = -1, stuckTicks = 0;
   stallWatchTimer = setInterval(() => {
     if (!video || video.paused || video.ended) return;
@@ -2352,7 +2419,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
   video.src = playTargetUrl; video.load(); video.play().catch(() => { switchToIframe(cleanUrl, streamTitle); });
 }
-
 async function stopVideoEngineOnly() {
   clearTimeout(fallbackTimer); clearTimeout(warmupTimer); clearInterval(stallWatchTimer);
   const vContainer = $('v-container'), video = $('main-video');
