@@ -1599,44 +1599,44 @@ async function loadSources() {
   const okCount = results.filter(x => x.status === 'fulfilled').length;
   $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
 }
-function buildStreamPlayConfig(streamObj) {
-  const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
-  const type = String(streamObj?.type || '').toLowerCase();
-  const apiKey = String(streamObj?.api || '').trim();
+// function buildStreamPlayConfig(streamObj) {
+ // const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
+  //const type = String(streamObj?.type || '').toLowerCase();
+  //const apiKey = String(streamObj?.api || '').trim();
 
   // Extract base URL and any inline |param=value parts
-  const parts = rawLink.split('|');
-  const baseUrl = parts[0].trim();
-  const extraParams = new URLSearchParams();
+  //const parts = rawLink.split('|');
+  //const baseUrl = parts[0].trim();
+  //const extraParams = new URLSearchParams();
 
-  for (let i = 1; i < parts.length; i++) {
-    const seg = parts[i].trim();
-    const eq = seg.indexOf('=');
-    if (eq > 0) {
-      extraParams.set(seg.slice(0, eq).trim(), seg.slice(eq + 1).trim());
-    }
-  }
+  //for (let i = 1; i < parts.length; i++) {
+    //const seg = parts[i].trim();
+    //const eq = seg.indexOf('=');
+    //if (eq > 0) {
+      //extraParams.set(seg.slice(0, eq).trim(), seg.slice(eq + 1).trim());
+    //}
+  //}
 
   // If JSON item has ClearKey in `api` ("kid:key"), attach drmScheme & drmLicense
-  if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
-    if (!extraParams.get('drmScheme')) extraParams.set('drmScheme', 'clearkey');
-    if (!extraParams.get('drmLicense')) extraParams.set('drmLicense', apiKey);
-  }
+  //if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
+    //if (!extraParams.get('drmScheme')) extraParams.set('drmScheme', 'clearkey');
+    //if (!extraParams.get('drmLicense')) extraParams.set('drmLicense', apiKey);
+  //}
 
-  const suffix = extraParams.toString() ? `|${extraParams.toString()}` : '';
-  const formattedUrl = `${baseUrl}${suffix}`;
-  const isDirectFriendlyHost = /fancode\.com|tapmad\.com/i.test(baseUrl) && !extraParams.get('cookie');
+  //const suffix = extraParams.toString() ? `|${extraParams.toString()}` : '';
+  //const formattedUrl = `${baseUrl}${suffix}`;
+  //const isDirectFriendlyHost = /fancode\.com|tapmad\.com/i.test(baseUrl) && !extraParams.get('cookie');
 
-  const proxyUrl = `${WORKER}/api/proxy?url=${encodeURIComponent(baseUrl)}`;
+  //const proxyUrl = `${WORKER}/api/proxy?url=${encodeURIComponent(baseUrl)}`;
 
-  return {
-    type: type || (/\.mpd/i.test(baseUrl) ? 'mpd' : 'm3u8'),
-    formattedUrl,
-    directUrl: formattedUrl,
-    proxyUrl,
-    preferDirect: isDirectFriendlyHost
-  };
-}
+  //return {
+    //type: type || (/\.mpd/i.test(baseUrl) ? 'mpd' : 'm3u8'),
+    //formattedUrl,
+    //directUrl: formattedUrl,
+    //proxyUrl,
+    //preferDirect: isDirectFriendlyHost
+  //};
+//}
 
 function parsePipeStreamParams(streamObj) {
   const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
@@ -1648,7 +1648,6 @@ function parsePipeStreamParams(streamObj) {
   for (let i = 1; i < parts.length; i++) {
     const seg = parts[i].trim();
     if (!seg) continue;
-    // Support both single param (cookie=hdntl=...) and &-joined params
     if (/^cookie=/i.test(seg) && !seg.includes('&User-agent=') && !seg.includes('&drmScheme=')) {
       params.set('cookie', seg.slice(7));
       continue;
@@ -1656,14 +1655,11 @@ function parsePipeStreamParams(streamObj) {
     seg.split('&').forEach(pair => {
       const eq = pair.indexOf('=');
       if (eq > 0) {
-        const k = pair.slice(0, eq).trim();
-        const v = pair.slice(eq + 1).trim();
-        params.set(k, v);
+        params.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
       }
     });
   }
 
-  // Attach ClearKey from `api` ("kid:key") if not already in pipe params
   if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
     if (!params.get('drmScheme')) params.set('drmScheme', 'clearkey');
     if (!params.get('drmLicense')) params.set('drmLicense', apiKey);
@@ -1673,10 +1669,8 @@ function parsePipeStreamParams(streamObj) {
   const ua = params.get('User-agent') || params.get('user-agent') || '';
   const origin = params.get('origin') || '';
   const referer = params.get('Referer') || params.get('referer') || '';
-  const drmScheme = (params.get('drmScheme') || '').toLowerCase();
   const drmLicense = params.get('drmLicense') || '';
 
-  // Parse kid:key into Shaka clearKeys map { kid: key }
   const clearKeys = {};
   if (drmLicense && drmLicense.includes(':')) {
     drmLicense.split(',').forEach(entry => {
@@ -1693,8 +1687,9 @@ function parsePipeStreamParams(streamObj) {
 
   const proxyUrl = `${WORKER}/api/proxy?${proxyParams.toString()}`;
   const isMpd = String(streamObj?.type || '').toLowerCase() === 'mpd' || /\.mpd(\?|$)/i.test(baseUrl);
+  const isOpenDirectHls = !isMpd && /fancode\.com|tapmad\.com/i.test(baseUrl) && !cookie && !Object.keys(clearKeys).length;
   const isProtectedHost = /hotstar\.com|jio\.com|jiotv/i.test(baseUrl);
-  const preferDirect = !isMpd && !isProtectedHost && !cookie && !Object.keys(clearKeys).length;
+  const preferDirect = isOpenDirectHls || (!isMpd && !isProtectedHost && !cookie && !Object.keys(clearKeys).length);
 
   return {
     baseUrl,
@@ -1706,6 +1701,7 @@ function parsePipeStreamParams(streamObj) {
     hasAuthOrDrm: Boolean(cookie || Object.keys(clearKeys).length)
   };
 }
+const buildStreamPlayConfig = parsePipeStreamParams;
 
 function getRequestedRouteParts() {
   const hashRaw = window.location.hash.replace(/^#\/?/, '').trim();
@@ -2709,42 +2705,25 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   $('p-play-btn').className = "fa-solid fa-play";
   showControls();
 
-  let rawInput = decodeURIComponent(rawStreamUrl || '').trim().replace(/%7C/gi, '|');
-  let cleanUrl = rawInput, drmRaw = '';
-
-  if (rawInput.includes('?|')) { const parts = rawInput.split('?|'); cleanUrl = parts[0].trim(); drmRaw = parts.slice(1).join('&'); }
-  else if (rawInput.includes('|')) { const parts = rawInput.split('|'); cleanUrl = parts[0].replace(/\?$/, '').trim(); drmRaw = parts.slice(1).join('&'); }
-
-  let extractedKey = '';
-  const m1 = drmRaw.match(/drmLicense=([^&]+)/i), m2 = drmRaw.match(/clearKeys=([^&]+)/i), m3 = drmRaw.match(/key=([^&]+)/i);
-  if (m1) extractedKey = decodeURIComponent(m1[1]);
-  else if (m2) extractedKey = decodeURIComponent(m2[1]);
-  else if (m3) extractedKey = decodeURIComponent(m3[1]);
-  else if (drmRaw.includes(':')) extractedKey = drmRaw;
-
-  let clearKeys = {};
-  if (extractedKey) {
-    try {
-      const decodedKey = decodeURIComponent(extractedKey);
-      if (decodedKey.includes(':') && !decodedKey.trim().startsWith('{')) {
-        const ix = decodedKey.indexOf(':');
-        clearKeys[decodedKey.slice(0, ix).trim()] = decodedKey.slice(ix + 1).trim();
-      } else clearKeys = JSON.parse(decodedKey);
-    } catch (_) {}
-  }
+  const cfg = buildStreamPlayConfig({ url: rawStreamUrl, title: streamTitle });
+  let cleanUrl = cfg.baseUrl || decodeURIComponent(rawStreamUrl || '').trim().replace(/%7C/gi, '|').split('|')[0].trim();
+  let clearKeys = { ...(cfg.clearKeys || {}) };
 
   const path = (() => { try { return new URL(cleanUrl).pathname.toLowerCase(); } catch (_) { return cleanUrl.toLowerCase().split('?')[0]; } })();
-  const isDash = path.endsWith('.mpd') || /\.mpd(?:$|[?#])/i.test(cleanUrl) || Object.keys(clearKeys).length > 0;
+  const isDash = cfg.isMpd || path.endsWith('.mpd') || /\.mpd(?:$|[?#])/i.test(cleanUrl) || Object.keys(clearKeys).length > 0;
   const isHls = !isDash && (/\.m3u8?(?:$|[?#])/i.test(cleanUrl) || /\.m3u8?\?/i.test(cleanUrl) || activeChannelProvider === 'iptv' || activeChannelProvider === 'sony' || isSony);
 
   if ((cleanUrl.includes(".php") && !cleanUrl.includes(".m3u8")) || cleanUrl.includes("youtube.com") || cleanUrl.includes("youtu.be")) {
     switchToIframe(cleanUrl, streamTitle); return;
   }
 
-  let playTargetUrl = cleanUrl;
+  let playTargetUrl = cfg.preferDirect ? cfg.directUrl : cfg.proxyUrl;
   if (!isDash) {
-    if (isSony || activeChannelProvider === 'sony') playTargetUrl = 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl);
-    else if (!cleanUrl.includes('fancode.com') && !cleanUrl.includes('akamaized.net') && !cleanUrl.includes('msnetworks.net')) playTargetUrl = proxy(cleanUrl);
+    if (isSony || activeChannelProvider === 'sony') {
+      playTargetUrl = 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl);
+    } else if (!cfg.preferDirect && !cleanUrl.includes('fancode.com') && !cleanUrl.includes('akamaized.net') && !cleanUrl.includes('msnetworks.net')) {
+      playTargetUrl = cfg.proxyUrl || proxy(cleanUrl);
+    }
   }
 
   const video = document.createElement('video');
@@ -2786,7 +2765,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     }
   };
 
-  // Start quickly once initial buffer is ready, or after 5s warmup
   warmupTimer = setTimeout(() => {
     bufferReady = true;
     const hasAnyFrameOrBuffer = (video.readyState >= 2) || hasEnoughBuffer() || hasStartedPlayingOnce;
@@ -2875,7 +2853,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     $('duration-time').innerText = isFinite(video.duration) && video.duration > 0 ? formatTime(video.duration) : 'LIVE';
   });
 
- if (isDash) {
+  if (isDash) {
     if (typeof shaka === 'undefined' || !shaka.Player.isBrowserSupported()) {
       clearTimeout(warmupTimer);
       if (!tryNextAvailableStream('DASH not supported', STREAM_FAILOVER_DELAY_MS)) {
@@ -2940,7 +2918,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         }
       });
 
-      await player.load(cleanUrl);
+      await player.load(playTargetUrl);
       tryStartWhenBuffered();
       video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
     } catch (err) {
@@ -4797,6 +4775,21 @@ async function syncCricbuzzHub(m, seq) {
     renderDynamicScoreTabs(m);
     renderActiveScoreTabView(m);
   } catch (_) {}
+}
+
+function openScoreboardForActiveMatch() {
+  const target = scoreCurrentMatch || activeMatchObj;
+  if (!target) return;
+  $('playerModal')?.classList.remove('show');
+  openScoreboard(target);
+}
+
+function renderCommentary() {
+  loadCommentary(false, scoreSessionSeq);
+}
+
+function renderMatchDetails() {
+  renderMatchInfo();
 }
 
 function renderActiveScoreTabView(m) {
