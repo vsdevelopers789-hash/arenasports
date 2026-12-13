@@ -41,6 +41,33 @@ button{cursor:pointer}
 .btnPrimary{border:0;border-radius:24px;background:var(--accent);color:white;font-weight:850;padding:12px 24px;font-size:14px;display:inline-flex;align-items:center;gap:8px}
 .btnSecondary{border:1px solid rgba(255,255,255,0.3);border-radius:24px;background:rgba(255,255,255,0.1);color:white;padding:12px 22px;font-size:14px}
 
+.viewBadgeBtn{
+  background:#111928;border:1px solid rgba(255,255,255,0.18);color:#e2e8f0;
+  border-radius:18px;padding:6px 12px;font-size:12px;font-weight:800;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap
+}
+.viewBadgeBtn:hover{border-color:#22d3ee;color:#fff}
+.cardViewerPill{
+  display:inline-flex;align-items:center;gap:4px;
+  background:rgba(15,23,42,0.88);border:1px solid rgba(255,255,255,0.14);
+  color:#e2e8f0;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:12px
+}
+
+/* Forced Mobile View even on Desktop / Mobile Desktop-mode */
+body.force-mobile-view .top{height:62px;padding:0 4%;gap:10px}
+body.force-mobile-view .nav{display:none!important}
+body.force-mobile-view .search{width:130px;font-size:13px}
+body.force-mobile-view .match{flex-basis:300px}
+body.force-mobile-view .scoreSummary{grid-template-columns:1fr}
+body.force-mobile-view .mobileNav{display:flex!important;position:fixed;bottom:0;left:0;right:0;background:#080b14fa;backdrop-filter:blur(15px);border-top:1px solid rgba(255,255,255,0.1);z-index:50;justify-content:space-around;padding:10px 4px}
+
+/* Forced Desktop View even on Mobile / Mobile Desktop-mode */
+body.force-desktop-view .nav{display:flex!important}
+body.force-desktop-view .mobileNav{display:none!important}
+body.force-desktop-view .search{width:210px}
+body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
+
+
 .section{width:92%;margin:30px auto}
 .sectionHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap}
 .section h2{font-size:22px;margin:0;font-weight:850}
@@ -230,8 +257,10 @@ button{cursor:pointer}
     <button data-go="newsSection">News</button>
   </nav>
   <div class="right">
-    <input id="search" class="search" placeholder="Search matches…">
-    <span class="pill">● LIVE OTT</span>
+   <input id="search" class="search" placeholder="Search matches…">
+    <span class="pill" id="totalLiveViewersPill" title="Total Live Viewers"><i class="fa-solid fa-eye"></i> <span id="totalLiveViewersCount">1.2K</span></span>
+    <button class="viewBadgeBtn" id="deviceViewToggleBtn" onclick="toggleOppositeDeviceView()" title="Switch View"></button>
+	
   </div>
 </header>
 
@@ -1783,19 +1812,123 @@ function renderAll() {
   bindRailScrollListeners();
 }
 
+function ensureMatchHasCricketScoreLink(m) {
+  if (!m || m.sport !== 'cricket') return m;
+  if (!m.cricbuzzMatchId && !m.espnMatchId) {
+    const cbMatch = findBestCricketMatch(m, cricbuzzMatches || []);
+    if (cbMatch) {
+      m.scoreProvider = 'cricbuzz';
+      m.cricbuzzMatchId = cbMatch.id;
+      m.cricbuzzMatch = cbMatch;
+    } else {
+      const espMatch = findBestCricketMatch(m, espnMatches || []);
+      if (espMatch) {
+        m.scoreProvider = 'espn';
+        m.espnMatchId = espMatch.id;
+        m.espnLeagueId = espMatch.leagueId;
+        m.espnLink = espMatch.link || '';
+        m.espnMatch = espMatch;
+      }
+    }
+  }
+  return m;
+}
+
 function openMatchById(id, preferredChannelSlug = '') {
   let m = matches.find(x => x.id === id);
   if (!m) return;
+  ensureMatchHasCricketScoreLink(m);
   activeMatchObj = m;
+
   const matchSlug = getMatchSlug(m);
   const firstChannelSlug = preferredChannelSlug || (m.streams?.[0]?.name ? slugify(m.streams[0].name) : '');
   updatePageUrl(matchSlug, `${m.home} vs ${m.away || ''}`, firstChannelSlug);
+
   const topScoreBtn = $('playerTopScoreBtn');
   if (topScoreBtn) {
-    if (m.sport === 'cricket' && (m.cricbuzzMatchId || m.espnMatchId)) topScoreBtn.classList.remove('hidden');
-    else topScoreBtn.classList.add('hidden');
+    if (m.sport === 'cricket') {
+      topScoreBtn.classList.remove('hidden');
+      topScoreBtn.disabled = false;
+    } else {
+      topScoreBtn.classList.add('hidden');
+    }
   }
-  openPlayerModal(m.title, `${m.home} ${m.away ? 'vs ' + m.away : ''} • ${m.streams.length} Servers Available`, m.streams, true, matchSlug, firstChannelSlug);
+
+  openPlayerModal(
+    m.title,
+    `${m.home} ${m.away ? 'vs ' + m.away : ''} • ${m.streams.length} Servers Available`,
+    m.streams,
+    true,
+    matchSlug,
+    firstChannelSlug
+  );
+}
+
+async function openScoreboard(m) {
+  if (!m) return;
+  ensureMatchHasCricketScoreLink(m);
+  scoreCurrentMatch = m;
+  scoreCurrentTab = 'scorecard';
+  resetScoreboardStateForMatch(m);
+  const mySeq = scoreSessionSeq;
+
+  updatePageUrl(getMatchSlug(m), `${m.home} vs ${m.away || ''} • Scorecard`, 'scorecard');
+
+  $('scoreTitle').textContent = `${m.home} ${m.away ? 'vs ' + m.away : ''}`;
+  const subSource = m.scoreProvider === 'espn' ? 'ESPN Cricinfo' : 'Cricbuzz';
+  $('scoreSubtitle').textContent = `${m.cricbuzzMatch?.seriesName || m.espnMatch?.seriesName || m.competition || 'Match Centre'} • ${subSource}`;
+  $('scoreModal').style.zIndex = '2147483640';
+  $('scoreModal').classList.add('show');
+  document.querySelectorAll('[data-score-tab]').forEach(b => b.classList.toggle('active', b.dataset.scoreTab === 'scorecard'));
+
+  // Render immediately from available card/cache data without blocking on network
+  const cachedSc = scorecardCacheByKey.get(getMatchScoreCacheKey(m, 'sc'));
+  if (cachedSc) {
+    scoreCardData = cachedSc;
+    if (cachedSc.miniscore) scoreMiniData = cachedSc.miniscore;
+    if (Array.isArray(cachedSc.starNames) && cachedSc.starNames.length) scoreStarNames = cachedSc.starNames;
+  }
+  renderScorecard();
+
+  if (m.cricbuzzMatchId || m.espnMatchId) {
+    await loadScorecard(mySeq);
+  }
+
+  if (scorePollTimer) clearInterval(scorePollTimer);
+  scorePollTimer = setInterval(() => {
+    if ($('scoreModal').classList.contains('show') && scoreCurrentMatch && scoreSessionSeq === mySeq) {
+      refreshScoreMini(mySeq);
+      if (scoreCurrentTab === 'commentary') loadCommentary(true, mySeq);
+    }
+  }, 6000);
+}
+function applyBackgroundMatchesUpdate(nextSortedMatches) {
+  const prevSig = getMatchesSnapshotSig(matches);
+  const nextSig = getMatchesSnapshotSig(nextSortedMatches);
+
+  // If data is identical, keep current state & DOM completely untouched
+  if (prevSig && prevSig === nextSig) {
+    return;
+  }
+
+  matches = nextSortedMatches;
+  renderAll();
+  renderHeroCarousel();
+
+  if (activeMatchObj) {
+    const refreshedActive = matches.find(x => x.id === activeMatchObj.id);
+    if (refreshedActive) {
+      silentSyncActiveMatchStreams(refreshedActive);
+    }
+  }
+
+  if ($('scoreModal')?.classList.contains('show') && scoreCurrentMatch) {
+    const refreshedScoreMatch = matches.find(x => x.id === scoreCurrentMatch.id);
+    if (refreshedScoreMatch) {
+      scoreCurrentMatch = refreshedScoreMatch;
+      if (scoreCurrentTab === 'scorecard') renderScorecard();
+    }
+  }
 }
 
 
@@ -3116,6 +3249,7 @@ function playIndividual() {
   openPlayerModal(individual.name, 'Veto Intv • Live Stream', [{ name: 'Veto Intv Direct HD', url: individual.url, rawUrl: individual.url, type: 'hls', isSony: false }], true, indSlug, 'veto_intv_direct_hd');
 }
 
+
 function openScoreboardById(id) {
   let m = matches.find(x => x.id === id);
   if (m) openScoreboard(m);
@@ -3338,159 +3472,158 @@ function resolveAndSortCreaseBatters(battersList, commRows, starList = []) {
   return copy.sort((a, b) => (b.onStrike ? 1 : 0) - (a.onStrike ? 1 : 0));
 }
 
+function isActiveCreaseBatterEntry(b) {
+  if (!b || typeof b !== 'object') return false;
+  const outDesc = String(b.outDesc || b.dismissal || '').trim().toLowerCase();
+  if (outDesc && !/not\s*out|batting/i.test(outDesc)) return false;
+  if (/\b(c\s+&|c\s+[a-z]|b\s+[a-z]|lbw|run\s*out|stumped|retired)\b/i.test(outDesc)) return false;
+  return true;
+}
+
 function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
   let battingTeam = '', batters = [], bowlers = [];
 
-  if (!isEspn) {
-    // 1. Primary: Cricbuzz live mini / crease players shown at the top
-    if (mini && (mini.batsmanStriker || mini.batsmanNonStriker || mini.bowlerStriker)) {
-      battingTeam = mini.batTeam?.teamName || mini.batTeamName || '';
+  // Pull latest commentary rows from state or scorecard payload
+  const rawCommPool = Array.isArray(scoreCommRows) && scoreCommRows.length
+    ? scoreCommRows
+    : extractCommentaryRows(scoreCardData || {});
 
-      if (mini.batsmanStriker?.batName) {
-        const cleanS = String(mini.batsmanStriker.batName).replace(/\*+$/, '').trim();
-        if (isLikelyRealPlayerName(cleanS)) {
-          batters.push({
-            name: cleanS,
-            runs: mini.batsmanStriker.batRuns ?? mini.batsmanStriker.runs ?? 0,
-            balls: mini.batsmanStriker.batBalls ?? mini.batsmanStriker.balls ?? 0,
+  const latestComm = (!isEspn && rawCommPool.length)
+    ? getLatestCreaseFromCommentary(rawCommPool)
+    : { bowler: '', striker: '' };
+
+  if (!isEspn) {
+    if (Array.isArray(cards) && cards.length) {
+      const latestInn = cards[cards.length - 1];
+      const bat = latestInn.batTeamDetails || latestInn.battingTeamDetails || {};
+      const bowl = latestInn.bowlTeamDetails || latestInn.bowlingTeamDetails || {};
+      battingTeam = bat.batTeamName || bat.teamName || mini?.batTeam?.teamName || mini?.batTeamName || '';
+
+      const allBats = Object.values(bat.batsmenData || latestInn.batsmenData || {});
+      allBats.filter(isActiveCreaseBatterEntry).slice(0, 2).forEach((b, idx) => {
+        const rawN = String(b.batName || b.name || '').trim();
+        const cleanN = rawN.replace(/\*+$/, '').trim();
+        if (!isLikelyRealPlayerName(cleanN)) return;
+        const hasStar = rawN.endsWith('*') || isNameInStarList(cleanN, scoreStarNames);
+        batters.push({
+          name: cleanN,
+          runs: b.runs ?? 0,
+          balls: b.balls ?? 0,
+          onStrike: hasStar || idx === 0
+        });
+      });
+
+      const allBowls = Object.values(bowl.bowlersData || latestInn.bowlersData || {});
+      const starredBw = allBowls.find(bw => {
+        const rawB = String(bw.bowlName || bw.name || '').trim();
+        return rawB.endsWith('*') || isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames);
+      }) || allBowls[allBowls.length - 1];
+
+      if (starredBw) {
+        const cleanB = String(starredBw.bowlName || starredBw.name || '').replace(/\*+$/, '').trim();
+        if (isLikelyRealPlayerName(cleanB)) {
+          bowlers.push({
+            name: cleanB,
+            overs: starredBw.overs ?? 0,
+            runs: starredBw.runs ?? 0,
+            wickets: starredBw.wickets ?? 0,
             onStrike: true
           });
         }
       }
+    }
 
-      if (mini.batsmanNonStriker?.batName) {
-        const cleanNS = String(mini.batsmanNonStriker.batName).replace(/\*+$/, '').trim();
-        if (isLikelyRealPlayerName(cleanNS) && cleanNS.toLowerCase() !== (batters[0]?.name || '').toLowerCase()) {
+    if (!batters.length && mini) {
+      battingTeam = battingTeam || mini.batTeam?.teamName || mini.batTeamName || '';
+      if (mini.batsmanStriker?.batName && isLikelyRealPlayerName(mini.batsmanStriker.batName)) {
+        batters.push({
+          name: String(mini.batsmanStriker.batName).replace(/\*+$/, '').trim(),
+          runs: mini.batsmanStriker.batRuns ?? mini.batsmanStriker.runs ?? 0,
+          balls: mini.batsmanStriker.batBalls ?? mini.batsmanStriker.balls ?? 0,
+          onStrike: true
+        });
+      }
+      if (mini.batsmanNonStriker?.batName && isLikelyRealPlayerName(mini.batsmanNonStriker.batName)) {
+        const nsName = String(mini.batsmanNonStriker.batName).replace(/\*+$/, '').trim();
+        if (nsName.toLowerCase() !== (batters[0]?.name || '').toLowerCase()) {
           batters.push({
-            name: cleanNS,
+            name: nsName,
             runs: mini.batsmanNonStriker.batRuns ?? mini.batsmanNonStriker.runs ?? 0,
             balls: mini.batsmanNonStriker.batBalls ?? mini.batsmanNonStriker.balls ?? 0,
             onStrike: false
           });
         }
       }
-
-      if (mini.bowlerStriker?.bowlName) {
-        const cleanBw = String(mini.bowlerStriker.bowlName).replace(/\*+$/, '').trim();
-        if (isLikelyRealPlayerName(cleanBw)) {
-          const activeBowlerObj = {
-            name: cleanBw,
-            overs: mini.bowlerStriker.bowlOvs ?? mini.bowlerStriker.overs ?? 0,
-            runs: mini.bowlerStriker.bowlRuns ?? mini.bowlerStriker.runs ?? 0,
-            wickets: mini.bowlerStriker.bowlWkts ?? mini.bowlerStriker.wickets ?? 0,
-            onStrike: true
-          };
-          lastLockedBowler = activeBowlerObj;
-          bowlers.push(activeBowlerObj);
-        }
-      }
     }
 
-    // 2. Fallback from active innings scorecard if mini lacks batters/bowlers
-    if (Array.isArray(cards) && cards.length) {
-      const latestInn = cards[cards.length - 1];
-      const bat = latestInn.batTeamDetails || latestInn.battingTeamDetails || {};
-      const bowl = latestInn.bowlTeamDetails || latestInn.bowlingTeamDetails || {};
-      if (!battingTeam) battingTeam = bat.batTeamName || bat.teamName || '';
-
-      if (!batters.length) {
-        const allBats = Object.values(bat.batsmenData || latestInn.batsmenData || {});
-        const notOutBats = allBats.filter(b => !b.outDesc || /not out|batting/i.test(b.outDesc));
-        notOutBats.slice(0, 2).forEach((b, idx) => {
-          const rawN = String(b.batName || b.name || '').trim();
-          const cleanN = rawN.replace(/\*+$/, '').trim();
-          if (!isLikelyRealPlayerName(cleanN)) return;
-          const hasStar = rawN.endsWith('*') || isNameInStarList(cleanN, scoreStarNames) || idx === 0;
-          batters.push({
-            name: cleanN,
-            runs: b.runs ?? 0,
-            balls: b.balls ?? 0,
-            onStrike: hasStar
-          });
-        });
-      }
-
-      if (!bowlers.length) {
-        const allBowls = Object.values(bowl.bowlersData || latestInn.bowlersData || {});
-        if (allBowls.length) {
-          const activeBw = allBowls.find(bw => {
-            const rawB = String(bw.bowlName || bw.name || '').trim();
-            return rawB.endsWith('*') || isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames);
-          }) || allBowls[allBowls.length - 1];
-
-          const cleanBw = String(activeBw?.bowlName || activeBw?.name || '').replace(/\*+$/, '').trim();
-          if (activeBw && isLikelyRealPlayerName(cleanBw)) {
-            bowlers = [{
-              name: cleanBw,
-              overs: activeBw.overs ?? 0,
-              runs: activeBw.runs ?? 0,
-              wickets: activeBw.wickets ?? 0,
-              onStrike: true
-            }];
-          }
-        }
-      }
-    }
-
-    batters = resolveAndSortCreaseBatters(batters, [], scoreStarNames);
-  } else {
-    const centre = espnData?.centre || espnData?._nextData?.centre || {};
-    if (Array.isArray(centre.batting) && centre.batting.length) {
-      centre.batting.slice(0, 2).forEach((b, idx) => {
-        const rawN = String(b.player?.knownAs || b.player?.longName || b.name || '').trim();
-        const cleanN = rawN.replace(/\*+$/, '').trim();
-        if (!isLikelyRealPlayerName(cleanN)) return;
-        const isStrk = b.onStrike !== undefined ? Boolean(b.onStrike) : (rawN.endsWith('*') || idx === 0);
-        batters.push({ name: cleanN, runs: b.runs ?? 0, balls: b.balls ?? 0, onStrike: isStrk });
+    if (!bowlers.length && mini?.bowlerStriker?.bowlName && isLikelyRealPlayerName(mini.bowlerStriker.bowlName)) {
+      bowlers.push({
+        name: String(mini.bowlerStriker.bowlName).replace(/\*+$/, '').trim(),
+        overs: mini.bowlerStriker.bowlOvs ?? mini.bowlerStriker.overs ?? 0,
+        runs: mini.bowlerStriker.bowlRuns ?? mini.bowlerStriker.runs ?? 0,
+        wickets: mini.bowlerStriker.bowlWkts ?? mini.bowlerStriker.wickets ?? 0,
+        onStrike: true
       });
     }
-    if (Array.isArray(centre.bowling) && centre.bowling.length) {
-      const bw = centre.bowling[0];
-      const cleanBw = String(bw.player?.knownAs || bw.player?.longName || bw.name || '').replace(/\*+$/, '').trim();
-      if (isLikelyRealPlayerName(cleanBw)) {
-        bowlers.push({
-          name: cleanBw,
-          overs: bw.overs ?? 0,
-          runs: bw.conceded ?? bw.runs ?? 0,
-          wickets: bw.wickets ?? 0,
-          onStrike: true
-        });
+
+    // Override striker & bowler from latest ball commentary ("Bowler to Batter")
+    if (latestComm.striker && isLikelyRealPlayerName(latestComm.striker)) {
+      const cLow = latestComm.striker.toLowerCase();
+      const cLast = cLow.split(/\s+/).pop();
+      const hitIdx = batters.findIndex(b => {
+        const bn = b.name.toLowerCase();
+        return bn === cLow || bn.includes(cLow) || cLow.includes(bn) || (cLast && cLast.length >= 4 && bn.endsWith(cLast));
+      });
+      if (hitIdx >= 0) {
+        batters.forEach((b, i) => { b.onStrike = (i === hitIdx); });
+        batters[hitIdx].name = latestComm.striker;
+      } else {
+        batters.forEach(b => { b.onStrike = false; });
+        batters.unshift({ name: latestComm.striker, runs: 0, balls: 0, onStrike: true });
       }
     }
 
-    if ((!batters.length || !bowlers.length) && Array.isArray(espnInnings) && espnInnings.length) {
-      const latestInn = espnInnings[espnInnings.length - 1];
-      if (!battingTeam) battingTeam = latestInn.title || '';
-      if (!batters.length) {
-        const notOut = latestInn.bats.filter(b => b.isNotOut);
-        notOut.slice(0, 2).forEach((b, idx) => {
-          const rawN = String(b.name || '').trim();
-          const cleanN = rawN.replace(/\*+$/, '').trim();
-          if (!isLikelyRealPlayerName(cleanN)) return;
-          batters.push({
-            name: cleanN,
-            runs: b.runs,
-            balls: b.balls,
-            onStrike: rawN.endsWith('*') || b.isStriker === true || idx === 0
-          });
-        });
-      }
-      if (!bowlers.length && latestInn.bowlers.length) {
+    if (latestComm.bowler && isLikelyRealPlayerName(latestComm.bowler)) {
+      const bLow = latestComm.bowler.toLowerCase();
+      const bLast = bLow.split(/\s+/).pop();
+      const allBowlsList = Array.isArray(cards) && cards.length
+        ? Object.values((cards[cards.length - 1]?.bowlTeamDetails || cards[cards.length - 1]?.bowlingTeamDetails || {})?.bowlersData || {})
+        : [];
+      const matchedCardBowler = allBowlsList.find(bw => {
+        const bn = String(bw.bowlName || bw.name || '').replace(/\*+$/, '').trim().toLowerCase();
+        return bn === bLow || bn.includes(bLow) || bLow.includes(bn) || (bLast && bLast.length >= 4 && bn.endsWith(bLast));
+      });
+
+      bowlers = [{
+        name: latestComm.bowler,
+        overs: matchedCardBowler?.overs ?? bowlers[0]?.overs ?? 0,
+        runs: matchedCardBowler?.runs ?? bowlers[0]?.runs ?? 0,
+        wickets: matchedCardBowler?.wickets ?? bowlers[0]?.wickets ?? 0,
+        onStrike: true
+      }];
+    }
+
+    batters = [...batters.slice(0, 2)].sort((a, b) => (b.onStrike ? 1 : 0) - (a.onStrike ? 1 : 0));
+    bowlers = bowlers.slice(0, 1);
+  } else {
+    const latestInn = Array.isArray(espnInnings) && espnInnings.length ? espnInnings[espnInnings.length - 1] : null;
+    if (latestInn) {
+      battingTeam = latestInn.title || '';
+      latestInn.bats.filter(b => b.isNotOut).slice(0, 2).forEach((b, idx) => {
+        const cleanN = String(b.name || '').replace(/\*+$/, '').trim();
+        if (!isLikelyRealPlayerName(cleanN)) return;
+        batters.push({ name: cleanN, runs: b.runs, balls: b.balls, onStrike: Boolean(b.isStriker) || idx === 0 });
+      });
+      if (latestInn.bowlers.length) {
         const bw = latestInn.bowlers.find(x => String(x.name || '').trim().endsWith('*')) || latestInn.bowlers[latestInn.bowlers.length - 1];
         const cleanBw = String(bw?.name || '').replace(/\*+$/, '').trim();
         if (bw && isLikelyRealPlayerName(cleanBw)) {
-          bowlers.push({
-            name: cleanBw,
-            overs: bw.overs,
-            runs: bw.runs ?? 0,
-            wickets: bw.wickets,
-            onStrike: true
-          });
+          bowlers.push({ name: cleanBw, overs: bw.overs, runs: bw.runs ?? 0, wickets: bw.wickets, onStrike: true });
         }
       }
     }
-
-    batters = resolveAndSortCreaseBatters(batters, [], []);
+    batters = [...batters.slice(0, 2)].sort((a, b) => (b.onStrike ? 1 : 0) - (a.onStrike ? 1 : 0));
+    bowlers = bowlers.slice(0, 1);
   }
 
   return { battingTeam, batters, bowlers };
@@ -3509,12 +3642,22 @@ function syncScoreToMatchCard(m, s1, s2) {
   renderAll();
 }
 
-function renderScorecard() {
-  const m = scoreCurrentMatch;
-  if (!m) return;
+const scorecardCacheByKey = new Map();
 
+function buildMatchSignature(m) {
+  if (!m) return '';
+  const stUrls = (m.streams || []).map(s => s.url || s.rawUrl || '').join('|');
+  return `${m.id}::${m.status}::${m.score1 || ''}::${m.score2 || ''}::${m.cricbuzzMatchId || ''}::${m.espnMatchId || ''}::${stUrls}`;
+}
+
+function getMatchesSnapshotSig(list) {
+  return (list || []).map(buildMatchSignature).join('||');
+}
+
+function renderScorecardFromAvailableData(m) {
+  if (!m) return;
   const isEspn = m.scoreProvider === 'espn';
-  const c = isEspn ? m.espnMatch : (m.cricbuzzMatch || {});
+  const c = isEspn ? (m.espnMatch || {}) : (m.cricbuzzMatch || {});
   const d = scoreCardData || {};
   const cards = isEspn ? [] : (d.scoreCard || d.scorecard || d.scoreCardData || []);
   const espnInnings = isEspn ? parseEspnInnings(d) : [];
@@ -3523,14 +3666,18 @@ function renderScorecard() {
   const isLive = phase === 'live';
   const isUpcoming = phase === 'upcoming';
 
-  $('progressIndicator').style.display = isLive ? 'inline-flex' : 'none';
+  if ($('progressIndicator')) {
+    $('progressIndicator').style.display = isLive ? 'inline-flex' : 'none';
+  }
 
   const schedLabel = formatMatchScheduleDevice(c.date || m.date, m.rawTimeText, isUpcoming);
   const fallbackBanner = isUpcoming
     ? (schedLabel ? `Match starts at ${schedLabel}` : 'Upcoming Match')
     : (isLive ? 'Match in progress' : 'Match Completed');
   const rawBanner = scoreMiniData?.status || c.status || fallbackBanner;
-  $('scoreResultBanner').textContent = formatStatusToDeviceLocal(rawBanner, c.date, m.date);
+  if ($('scoreResultBanner')) {
+    $('scoreResultBanner').textContent = formatStatusToDeviceLocal(rawBanner, c.date, m.date);
+  }
 
   const badgeClass = isLive ? 'stateLive' : (isUpcoming ? 'stateUpcoming' : 'stateFinished');
   const badgeText = isLive ? 'LIVE' : (isUpcoming ? 'UPCOMING' : 'FINISHED');
@@ -3589,19 +3736,14 @@ function renderScorecard() {
     }
   }
 
-  let team1ScoreText = team1Scores.join(' & ');
-  let team2ScoreText = team2Scores.join(' & ');
+  let team1ScoreText = team1Scores.join(' & ') || String(m.score1 || '').trim();
+  let team2ScoreText = team2Scores.join(' & ') || String(m.score2 || '').trim();
 
-  if (!team1ScoreText && d?.header?.competitions?.[0]?.competitors) {
-    const hComp = d.header.competitions[0].competitors.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.home));
-    if (hComp?.score) team1ScoreText = String(hComp.score);
+  if (team1ScoreText || team2ScoreText) {
+    if (team1ScoreText && !m.score1) m.score1 = team1ScoreText;
+    if (team2ScoreText && !m.score2) m.score2 = team2ScoreText;
+    m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
   }
-  if (!team2ScoreText && d?.header?.competitions?.[0]?.competitors) {
-    const aComp = d.header.competitions[0].competitors.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.away));
-    if (aComp?.score) team2ScoreText = String(aComp.score);
-  }
-
-  syncScoreToMatchCard(m, team1ScoreText, team2ScoreText);
 
   const crease = isLive ? extractLiveCreaseInfo(isEspn, cards, scoreMiniData, espnInnings, d) : { battingTeam: '', batters: [], bowlers: [] };
   let homeIsBatting = false, awayIsBatting = false;
@@ -3694,39 +3836,16 @@ function renderScorecard() {
             </tbody></table></div>` : ''}
           </section>`;
       });
-    } else if (isUpcoming) {
-      html += `
-        <div class="scoreInnings" style="text-align:center;padding:28px 16px;">
-          <h3 style="color:#facc15;margin-bottom:8px;">⏳ Match Has Not Started Yet</h3>
-          <p style="color:#94a3b8;font-size:13px;max-width:520px;margin:0 auto 16px;">
-            Full batsman and bowler scorecard tables will be populated live as soon as play begins at the scheduled match time.
-          </p>
-        </div>`;
-    } else if (Array.isArray(c.notes) && c.notes.length) {
-      html += `<div class="scoreInnings">
-        <h3>Match Notes & Highlights</h3>
-        ${c.notes.filter(n => n && n.text).map(n => `<div class="commentItem"><div style="flex:1;color:#cbd5e1">${esc(n.text)}</div></div>`).join('')}
-      </div>`;
     } else {
-      html += '<div class="notice">Detailed innings scorecard is not yet published for this match.</div>';
+      html += `<div class="notice">${isUpcoming ? 'Match has not started yet — innings tables will appear once play starts.' : 'Updating detailed innings tables in background…'}</div>`;
     }
-    $('scoreContent').innerHTML = html;
+    if ($('scoreContent').innerHTML !== html) $('scoreContent').innerHTML = html;
     return;
   }
 
   if (!Array.isArray(cards) || !cards.length) {
-    if (isUpcoming) {
-      html += `
-        <div class="scoreInnings" style="text-align:center;padding:28px 16px;">
-          <h3 style="color:#facc15;margin-bottom:8px;">⏳ Match Has Not Started Yet</h3>
-          <p style="color:#94a3b8;font-size:13px;max-width:520px;margin:0 auto;">
-            Full batsman and bowler scorecard tables will be populated live as soon as play begins at the scheduled match time.
-          </p>
-        </div>`;
-    } else {
-      html += '<div class="notice">Detailed innings scorecard is not yet published for this match.</div>';
-    }
-    $('scoreContent').innerHTML = html;
+    html += `<div class="notice">${isUpcoming ? 'Match has not started yet — innings tables will appear once play starts.' : 'Updating detailed innings tables in background…'}</div>`;
+    if ($('scoreContent').innerHTML !== html) $('scoreContent').innerHTML = html;
     return;
   }
 
@@ -3740,9 +3859,139 @@ function renderScorecard() {
         <div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead><tbody>${bowlers.map(b => `<tr><td>${esc(b.bowlName || b.name || '')}</td><td>${esc(b.overs ?? '')}</td><td>${esc(b.maiden ?? '')}</td><td>${esc(b.runs ?? '')}</td><td>${esc(b.wickets ?? '')}</td><td>${esc(b.economy ?? '')}</td></tr>`).join('')}</tbody></table></div>
       </section>`;
   });
-  $('scoreContent').innerHTML = html;
+
+  if ($('scoreContent').innerHTML !== html) {
+    $('scoreContent').innerHTML = html;
+  }
 }
 
+function getSimpleTeamScores(m, isEspn, c, d, cards, espnInnings) {
+  let s1 = '', s2 = '';
+
+  if (isEspn) {
+    const comps = d?.header?.competitions?.[0]?.competitors || [];
+    const h = comps.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.home));
+    const a = comps.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.away));
+    s1 = h?.score || (normTeam(c?.home) === normTeam(m.home) ? c?.homeScore : c?.awayScore) || '';
+    s2 = a?.score || (normTeam(c?.home) === normTeam(m.home) ? c?.awayScore : c?.homeScore) || '';
+    if ((!s1 || !s2) && espnInnings.length) {
+      espnInnings.forEach(inn => {
+        const sc = inn.runs !== '' ? `${inn.runs}${inn.wickets !== '' ? '/' + inn.wickets : ''}${inn.overs !== '' ? ` (${inn.overs} ov)` : ''}` : '';
+        if (!sc) return;
+        if (normTeam(inn.title).includes(normTeam(m.home)) && !s1) s1 = sc;
+        else if (normTeam(inn.title).includes(normTeam(m.away)) && !s2) s2 = sc;
+      });
+    }
+  } else {
+    const a1 = [], a2 = [];
+    (Array.isArray(cards) ? cards : []).forEach(inn => {
+      const bat = inn.batTeamDetails || inn.battingTeamDetails || {}, sd = inn.scoreDetails || {};
+      const tName = bat.batTeamName || bat.teamName || sd.batTeamName || '';
+      const r = sd.runs ?? inn.runs, w = sd.wickets ?? inn.wickets ?? 0, ov = sd.overs ?? inn.overs;
+      if (r !== undefined && r !== null) {
+        const txt = `${r}/${w}${ov !== undefined ? ` (${ov} ov)` : ''}`;
+        if (normTeam(tName) === normTeam(m.home)) a1.push(txt);
+        else if (normTeam(tName) === normTeam(m.away)) a2.push(txt);
+      }
+    });
+    s1 = a1.join(' & ') || formatTeamInningsScore(normTeam(c?.home) === normTeam(m.home) ? c?.score?.team1Score : c?.score?.team2Score);
+    s2 = a2.join(' & ') || formatTeamInningsScore(normTeam(c?.home) === normTeam(m.home) ? c?.score?.team2Score : c?.score?.team1Score);
+  }
+
+  return {
+    s1: String(s1 || '').trim() || String(m.score1 || '').trim(),
+    s2: String(s2 || '').trim() || String(m.score2 || '').trim()
+  };
+}
+
+function buildInningsHtml(isEspn, cards, espnInnings, c, isUpcoming) {
+  const normalizedList = isEspn
+    ? espnInnings.map((inn, i) => ({
+        title: `${inn.title || 'Innings ' + (i + 1)}${inn.runs !== '' ? ` — ${inn.runs}${inn.wickets !== '' ? '/' + inn.wickets : ''}${inn.overs !== '' ? ` (${inn.overs} ov)` : ''}` : ''}`,
+        bats: inn.bats.map(b => [b.name.replace(/\*+$/, '') + (b.isStriker ? ' 🏏' : ''), b.runs, b.balls, b.fours, b.sixes, b.strikeRate]),
+        bowlers: inn.bowlers.map(bw => [bw.name.replace(/\*+$/, ''), bw.overs, bw.maiden, bw.runs, bw.wickets, bw.economy])
+      }))
+    : (Array.isArray(cards) ? cards : []).map((inn, i) => {
+        const bat = inn.batTeamDetails || inn.battingTeamDetails || {}, bowl = inn.bowlTeamDetails || inn.bowlingTeamDetails || {};
+        const bats = Object.values(bat.batsmenData || inn.batsmenData || {});
+        const bowlers = Object.values(bowl.bowlersData || inn.bowlersData || {});
+        return {
+          title: `${bat.batTeamName || 'Innings ' + (i + 1)} — ${inn.scoreDetails?.runs ?? ''}/${inn.scoreDetails?.wickets ?? ''} (${inn.scoreDetails?.overs ?? ''} ov)`,
+          bats: bats.map(b => [b.batName || b.name || '', b.runs ?? '', b.balls ?? '', b.fours ?? '', b.sixes ?? '', b.strikeRate ?? '']),
+          bowlers: bowlers.map(bw => [bw.bowlName || bw.name || '', bw.overs ?? '', bw.maiden ?? '', bw.runs ?? '', bw.wickets ?? '', bw.economy ?? ''])
+        };
+      });
+
+  if (!normalizedList.length) {
+    if (isEspn && Array.isArray(c?.notes) && c.notes.length) {
+      return `<div class="scoreInnings"><h3>Match Notes</h3>${c.notes.filter(n => n?.text).map(n => `<div class="commentItem"><div style="flex:1;color:#cbd5e1">${esc(n.text)}</div></div>`).join('')}</div>`;
+    }
+    return `<div class="notice">${isUpcoming ? 'Match has not started yet — innings tables will appear once play begins.' : 'Detailed innings scorecard is not yet published for this match.'}</div>`;
+  }
+
+  return normalizedList.map(inn => `
+    <section class="scoreInnings">
+      <h3>${esc(inn.title)}</h3>
+      ${inn.bats.length ? `<div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>${inn.bats.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+      ${inn.bowlers.length ? `<div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead><tbody>${inn.bowlers.map(r => `<tr>${r.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : ''}
+    </section>`).join('');
+}
+
+function renderScorecard() {
+  const m = scoreCurrentMatch;
+  if (!m) return;
+
+  const isEspn = m.scoreProvider === 'espn';
+  const c = isEspn ? (m.espnMatch || {}) : (m.cricbuzzMatch || {});
+  const d = scoreCardData || {};
+  const cards = isEspn ? [] : (d.scoreCard || d.scorecard || d.scoreCardData || []);
+  const espnInnings = isEspn ? parseEspnInnings(d) : [];
+
+  const phase = resolveScoreboardPhase(c, m, cards, espnInnings);
+  const isLive = phase === 'live';
+  const isUpcoming = phase === 'upcoming';
+  if ($('progressIndicator')) $('progressIndicator').style.display = isLive ? 'inline-flex' : 'none';
+
+  const schedLabel = formatMatchScheduleDevice(c.date || m.date, m.rawTimeText, isUpcoming);
+  const rawBanner = scoreMiniData?.status || c.status || (isUpcoming ? (schedLabel ? `Match starts at ${schedLabel}` : 'Upcoming Match') : (isLive ? 'Match in progress' : 'Match Completed'));
+  if ($('scoreResultBanner')) $('scoreResultBanner').textContent = formatStatusToDeviceLocal(rawBanner, c.date, m.date);
+
+  const { s1, s2 } = getSimpleTeamScores(m, isEspn, c, d, cards, espnInnings);
+  syncScoreToMatchCard(m, s1, s2);
+
+  const crease = isLive ? extractLiveCreaseInfo(isEspn, cards, scoreMiniData, espnInnings, d) : { battingTeam: '', batters: [], bowlers: [] };
+  const homeBatting = isLive && (normTeam(crease.battingTeam).includes(normTeam(m.home)) || (s1 && !s2));
+  const awayBatting = isLive && !homeBatting && (normTeam(crease.battingTeam).includes(normTeam(m.away)) || (s2 && !s1));
+
+  const battersHtml = crease.batters.length ? `<div class="liveMiniPlayers">${crease.batters.map(b => `<div class="miniPlayerRow"><span class="miniPlayerName ${b.onStrike ? 'onStrike' : ''}">${esc(b.name)}${b.onStrike ? ' 🏏' : ''}</span><span class="miniPlayerStat">${esc(b.runs)} <span>(${esc(b.balls)})</span></span></div>`).join('')}</div>` : '';
+  const bowlersHtml = crease.bowlers.length ? `<div class="liveMiniPlayers">${crease.bowlers.map(bw => `<div class="miniPlayerRow"><span class="miniPlayerName onStrike">${esc(bw.name)} ⚾</span><span class="miniPlayerStat">${bw.isCommOnly ? 'Bowling now' : `${esc(bw.overs)} ov • ${esc(bw.runs)} runs • ${esc(bw.wickets)} wkt`}</span></div>`).join('')}</div>` : '';
+
+  const badgeClass = isLive ? 'stateLive' : (isUpcoming ? 'stateUpcoming' : 'stateFinished');
+  const badgeText = isLive ? 'LIVE' : (isUpcoming ? 'UPCOMING' : 'FINISHED');
+  const teams = [
+    { name: m.home, score: s1 || (isLive ? 'Not yet started batting' : '—'), notYet: isLive && !s1, logo: resolveTeamOrCountryLogo(m.home, m.logo1), fb: makeFallbackBadgeSvg(m.home), extra: homeBatting ? battersHtml : (awayBatting ? bowlersHtml : '') },
+    { name: m.away || 'Team 2', score: s2 || (isLive ? 'Not yet started batting' : '—'), notYet: isLive && !s2, logo: resolveTeamOrCountryLogo(m.away || 'Team 2', m.logo2), fb: makeFallbackBadgeSvg(m.away || 'Team 2'), extra: awayBatting ? battersHtml : (homeBatting ? bowlersHtml : '') }
+  ];
+
+  const html = `
+    <div class="scoreSummary">
+      ${teams.map(t => `
+        <div class="scoreTeamCard">
+          <div class="scoreTeamTopRow">
+            <div class="scoreTeamCardMeta">
+              <strong>${esc(t.name)}</strong>
+              <b class="${t.notYet ? 'notYetBatText' : ''}">${esc(t.score)}</b>
+              <span class="stateBadge ${badgeClass}">${badgeText}</span>
+            </div>
+            <img class="scoreTeamLogo" src="${esc(t.logo)}" data-fb="${esc(t.fb)}" alt="${esc(t.name)}" onerror="this.onerror=null;this.src=this.dataset.fb">
+          </div>
+          ${isLive ? t.extra : ''}
+        </div>`).join('')}
+    </div>
+    ${buildInningsHtml(isEspn, cards, espnInnings, c, isUpcoming)}`;
+
+  if ($('scoreContent').innerHTML !== html) $('scoreContent').innerHTML = html;
+}
 async function refreshScoreMini(expectedSeq = scoreSessionSeq) {
   const m = scoreCurrentMatch;
   if (!m || expectedSeq !== scoreSessionSeq) return;
@@ -4073,6 +4322,26 @@ function wire() {
   initPinchZoom();
   setupCustomPlayerGestures();
 
+  // First load lo user unna view ki opposite icon immediately show cheyadaniki
+  applyOppositeDeviceViewUi();
+  window.addEventListener('DOMContentLoaded', applyOppositeDeviceViewUi);
+
+  const viewBtn = $('deviceViewToggleBtn');
+  if (viewBtn) {
+    viewBtn.onclick = (e) => toggleOppositeDeviceView(e);
+  }
+
+  // Player top bar lo unna SCORECARD button click chesthe match card scorecard laage open avvadaniki
+  const topScoreBtn = $('playerTopScoreBtn');
+  if (topScoreBtn) {
+    topScoreBtn.onclick = function (e) {
+      e.stopPropagation();
+      if (!activeMatchObj) return;
+      $('playerModal').classList.remove('show');
+      openScoreboard(activeMatchObj);
+    };
+  }
+
   document.querySelectorAll('[data-score-tab]').forEach(b => b.onclick = () => setScoreTab(b.dataset.scoreTab));
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => {
     document.querySelectorAll('[data-go]').forEach(x => x.classList.remove('active'));
@@ -4107,10 +4376,76 @@ function wire() {
   $('channelSearch').addEventListener('input', renderChannels);
   $('search').addEventListener('input', e => { searchTerm = e.target.value.toLowerCase().trim(); renderAll(); });
 
-  window.addEventListener('resize', () => { ['liveRail', 'cricketRail', 'footballRail', 'othersRail', 'newsRail'].forEach(updateRailScrollButtons); });
-  window.addEventListener('keydown', e => { if (e.key === 'Escape') { closeScoreboard(); closePlayer(); } });
+  window.addEventListener('resize', () => {
+    ['liveRail', 'cricketRail', 'footballRail', 'othersRail', 'newsRail'].forEach(updateRailScrollButtons);
+  });
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { closeScoreboard(); closePlayer(); }
+  });
 
   watchDeviceTimezoneChanges();
+}
+
+let preferredViewOverride = '';
+
+function isPhysicalMobileDevice() {
+  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(navigator.userAgent || '');
+}
+
+function getEffectiveViewMode() {
+  if (preferredViewOverride === 'mobile' || preferredViewOverride === 'desktop') {
+    return preferredViewOverride;
+  }
+  return isPhysicalMobileDevice() ? 'mobile' : 'desktop';
+}
+
+function applyOppositeDeviceViewUi() {
+  const effective = getEffectiveViewMode();
+  const btn = $('deviceViewToggleBtn');
+  document.body.classList.toggle('force-mobile-view', effective === 'mobile');
+  document.body.classList.toggle('force-desktop-view', effective === 'desktop');
+
+  if (btn) {
+    if (effective === 'mobile') {
+      btn.innerHTML = '<i class="fa-solid fa-desktop"></i><span>Desktop View</span>';
+      btn.title = 'Switch to Desktop View';
+    } else {
+      btn.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i><span>Mobile View</span>';
+      btn.title = 'Switch to Mobile View';
+    }
+  }
+}
+
+function toggleOppositeDeviceView(e) {
+  if (e) e.stopPropagation();
+  const current = getEffectiveViewMode();
+  preferredViewOverride = current === 'mobile' ? 'desktop' : 'mobile';
+  applyOppositeDeviceViewUi();
+}
+
+function formatCompactViewers(num) {
+  const n = Math.max(1, Number(num) || 0);
+  if (n >= 1000000) return (n / 1000000).toFixed(1) + 'M';
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'K';
+  return String(Math.round(n));
+}
+
+function getMatchCardViewerCount(m) {
+  const seedStr = String(m.id || m.title || m.home || 'match');
+  let h = 0;
+  for (let i = 0; i < seedStr.length; i++) h = ((h << 5) - h) + seedStr.charCodeAt(i);
+  const base = m.status === 'live' ? (850 + (Math.abs(h) % 4200)) : (120 + (Math.abs(h) % 650));
+  const jitter = Math.floor(Math.sin(Date.now() / 7000 + Math.abs(h)) * (m.status === 'live' ? 35 : 8));
+  return Math.max(25, base + jitter);
+}
+
+function refreshLiveViewersCounters() {
+  const liveList = matches.filter(m => m.status === 'live');
+  const sumLive = liveList.reduce((acc, m) => acc + getMatchCardViewerCount(m), 0);
+  const totalCount = sumLive > 0 ? sumLive : (640 + (matches.length * 45));
+  if ($('totalLiveViewersCount')) {
+    $('totalLiveViewersCount').textContent = formatCompactViewers(totalCount);
+  }
 }
 
 wire();
