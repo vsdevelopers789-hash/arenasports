@@ -1599,6 +1599,44 @@ async function loadSources() {
   const okCount = results.filter(x => x.status === 'fulfilled').length;
   $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
 }
+function buildStreamPlayConfig(streamObj) {
+  const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
+  const type = String(streamObj?.type || '').toLowerCase();
+  const apiKey = String(streamObj?.api || '').trim();
+
+  // Extract base URL and any inline |param=value parts
+  const parts = rawLink.split('|');
+  const baseUrl = parts[0].trim();
+  const extraParams = new URLSearchParams();
+
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i].trim();
+    const eq = seg.indexOf('=');
+    if (eq > 0) {
+      extraParams.set(seg.slice(0, eq).trim(), seg.slice(eq + 1).trim());
+    }
+  }
+
+  // If JSON item has ClearKey in `api` ("kid:key"), attach drmScheme & drmLicense
+  if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
+    if (!extraParams.get('drmScheme')) extraParams.set('drmScheme', 'clearkey');
+    if (!extraParams.get('drmLicense')) extraParams.set('drmLicense', apiKey);
+  }
+
+  const suffix = extraParams.toString() ? `|${extraParams.toString()}` : '';
+  const formattedUrl = `${baseUrl}${suffix}`;
+  const isDirectFriendlyHost = /fancode\.com|tapmad\.com/i.test(baseUrl) && !extraParams.get('cookie');
+
+  const proxyUrl = `${WORKER}/api/proxy?url=${encodeURIComponent(baseUrl)}`;
+
+  return {
+    type: type || (/\.mpd/i.test(baseUrl) ? 'mpd' : 'm3u8'),
+    formattedUrl,
+    directUrl: formattedUrl,
+    proxyUrl,
+    preferDirect: isDirectFriendlyHost
+  };
+}
 
 function getRequestedRouteParts() {
   const hashRaw = window.location.hash.replace(/^#\/?/, '').trim();
