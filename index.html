@@ -1638,6 +1638,75 @@ function buildStreamPlayConfig(streamObj) {
   };
 }
 
+function parsePipeStreamParams(streamObj) {
+  const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
+  const apiKey = String(streamObj?.api || '').trim();
+  const parts = rawLink.split('|');
+  const baseUrl = parts[0].trim();
+  const params = new URLSearchParams();
+
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i].trim();
+    if (!seg) continue;
+    // Support both single param (cookie=hdntl=...) and &-joined params
+    if (/^cookie=/i.test(seg) && !seg.includes('&User-agent=') && !seg.includes('&drmScheme=')) {
+      params.set('cookie', seg.slice(7));
+      continue;
+    }
+    seg.split('&').forEach(pair => {
+      const eq = pair.indexOf('=');
+      if (eq > 0) {
+        const k = pair.slice(0, eq).trim();
+        const v = pair.slice(eq + 1).trim();
+        params.set(k, v);
+      }
+    });
+  }
+
+  // Attach ClearKey from `api` ("kid:key") if not already in pipe params
+  if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
+    if (!params.get('drmScheme')) params.set('drmScheme', 'clearkey');
+    if (!params.get('drmLicense')) params.set('drmLicense', apiKey);
+  }
+
+  const cookie = params.get('cookie') || '';
+  const ua = params.get('User-agent') || params.get('user-agent') || '';
+  const origin = params.get('origin') || '';
+  const referer = params.get('Referer') || params.get('referer') || '';
+  const drmScheme = (params.get('drmScheme') || '').toLowerCase();
+  const drmLicense = params.get('drmLicense') || '';
+
+  // Parse kid:key into Shaka clearKeys map { kid: key }
+  const clearKeys = {};
+  if (drmLicense && drmLicense.includes(':')) {
+    drmLicense.split(',').forEach(entry => {
+      const [kid, key] = entry.split(':').map(s => s.trim().replace(/-/g, ''));
+      if (kid && key) clearKeys[kid] = key;
+    });
+  }
+
+  const proxyParams = new URLSearchParams({ url: baseUrl });
+  if (cookie) proxyParams.set('cookie', cookie);
+  if (ua) proxyParams.set('ua', ua);
+  if (origin) proxyParams.set('origin', origin);
+  if (referer) proxyParams.set('referer', referer);
+
+  const proxyUrl = `${WORKER}/api/proxy?${proxyParams.toString()}`;
+  const isMpd = String(streamObj?.type || '').toLowerCase() === 'mpd' || /\.mpd(\?|$)/i.test(baseUrl);
+  const isProtectedHost = /hotstar\.com|jio\.com|jiotv/i.test(baseUrl);
+  const preferDirect = !isMpd && !isProtectedHost && !cookie && !Object.keys(clearKeys).length;
+
+  return {
+    baseUrl,
+    proxyUrl,
+    directUrl: baseUrl,
+    preferDirect,
+    isMpd,
+    clearKeys,
+    hasAuthOrDrm: Boolean(cookie || Object.keys(clearKeys).length)
+  };
+}
+
 function getRequestedRouteParts() {
   const hashRaw = window.location.hash.replace(/^#\/?/, '').trim();
   const pathRaw = (!window.location.pathname.startsWith('/api/'))
