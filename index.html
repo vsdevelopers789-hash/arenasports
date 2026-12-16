@@ -1599,6 +1599,110 @@ async function loadSources() {
   const okCount = results.filter(x => x.status === 'fulfilled').length;
   $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
 }
+// function buildStreamPlayConfig(streamObj) {
+ // const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
+  //const type = String(streamObj?.type || '').toLowerCase();
+  //const apiKey = String(streamObj?.api || '').trim();
+
+  // Extract base URL and any inline |param=value parts
+  //const parts = rawLink.split('|');
+  //const baseUrl = parts[0].trim();
+  //const extraParams = new URLSearchParams();
+
+  //for (let i = 1; i < parts.length; i++) {
+    //const seg = parts[i].trim();
+    //const eq = seg.indexOf('=');
+    //if (eq > 0) {
+      //extraParams.set(seg.slice(0, eq).trim(), seg.slice(eq + 1).trim());
+    //}
+  //}
+
+  // If JSON item has ClearKey in `api` ("kid:key"), attach drmScheme & drmLicense
+  //if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
+    //if (!extraParams.get('drmScheme')) extraParams.set('drmScheme', 'clearkey');
+    //if (!extraParams.get('drmLicense')) extraParams.set('drmLicense', apiKey);
+  //}
+
+  //const suffix = extraParams.toString() ? `|${extraParams.toString()}` : '';
+  //const formattedUrl = `${baseUrl}${suffix}`;
+  //const isDirectFriendlyHost = /fancode\.com|tapmad\.com/i.test(baseUrl) && !extraParams.get('cookie');
+
+  //const proxyUrl = `${WORKER}/api/proxy?url=${encodeURIComponent(baseUrl)}`;
+
+  //return {
+    //type: type || (/\.mpd/i.test(baseUrl) ? 'mpd' : 'm3u8'),
+    //formattedUrl,
+    //directUrl: formattedUrl,
+    //proxyUrl,
+    //preferDirect: isDirectFriendlyHost
+  //};
+//}
+
+function parsePipeStreamParams(streamObj) {
+  const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
+  const apiKey = String(streamObj?.api || streamObj?.drmKey || '').trim();
+  const parts = rawLink.split('|');
+  const baseUrl = parts[0].trim();
+  const params = new URLSearchParams();
+
+  for (let i = 1; i < parts.length; i++) {
+    const seg = parts[i].trim();
+    if (!seg) continue;
+    if (/^cookie=/i.test(seg) && !seg.includes('&User-agent=') && !seg.includes('&drmScheme=')) {
+      params.set('cookie', seg.slice(7));
+      continue;
+    }
+    seg.split('&').forEach(pair => {
+      const eq = pair.indexOf('=');
+      if (eq > 0) {
+        params.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+      }
+    });
+  }
+
+  if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
+    if (!params.get('drmScheme')) params.set('drmScheme', 'clearkey');
+    if (!params.get('drmLicense')) params.set('drmLicense', apiKey);
+  }
+
+  const cookie = params.get('cookie') || '';
+  const ua = params.get('User-agent') || params.get('user-agent') || '';
+  const origin = params.get('origin') || '';
+  const referer = params.get('Referer') || params.get('referer') || '';
+  const drmLicense = params.get('drmLicense') || '';
+
+  const clearKeys = {};
+  if (drmLicense && drmLicense.includes(':')) {
+    drmLicense.split(',').forEach(entry => {
+      const [kid, key] = entry.split(':').map(s => s.trim().replace(/-/g, ''));
+      if (kid && key) clearKeys[kid] = key;
+    });
+  }
+
+  const proxyParams = new URLSearchParams({ url: baseUrl });
+  if (cookie) proxyParams.set('cookie', cookie);
+  if (ua) proxyParams.set('ua', ua);
+  if (origin) proxyParams.set('origin', origin);
+  if (referer) proxyParams.set('referer', referer);
+
+  const proxyUrl = `${WORKER}/api/proxy?${proxyParams.toString()}`;
+  const isMpd = String(streamObj?.type || '').toLowerCase() === 'mpd' || /\.mpd(\?|$)/i.test(baseUrl);
+  const isOpenDirectHls = !isMpd && /fancode\.com|tapmad\.com/i.test(baseUrl) && !cookie && !Object.keys(clearKeys).length;
+  const isProtectedHost = /hotstar\.com|jio\.com|jiotv/i.test(baseUrl);
+  const preferDirect = isOpenDirectHls || (!isMpd && !isProtectedHost && !cookie && !Object.keys(clearKeys).length);
+
+  return {
+    baseUrl,
+    proxyUrl,
+    directUrl: baseUrl,
+    preferDirect,
+    isMpd,
+    clearKeys,
+    hasAuthOrDrm: Boolean(cookie || Object.keys(clearKeys).length)
+  };
+}
+
+const buildStreamPlayConfig = parsePipeStreamParams;
 
 function getRequestedRouteParts() {
   const hashRaw = window.location.hash.replace(/^#\/?/, '').trim();
@@ -1864,44 +1968,7 @@ function openMatchById(id, preferredChannelSlug = '') {
   );
 }
 
-async function openScoreboard(m) {
-  if (!m) return;
-  ensureMatchHasCricketScoreLink(m);
-  scoreCurrentMatch = m;
-  scoreCurrentTab = 'scorecard';
-  resetScoreboardStateForMatch(m);
-  const mySeq = scoreSessionSeq;
 
-  updatePageUrl(getMatchSlug(m), `${m.home} vs ${m.away || ''} • Scorecard`, 'scorecard');
-
-  $('scoreTitle').textContent = `${m.home} ${m.away ? 'vs ' + m.away : ''}`;
-  const subSource = m.scoreProvider === 'espn' ? 'ESPN Cricinfo' : 'Cricbuzz';
-  $('scoreSubtitle').textContent = `${m.cricbuzzMatch?.seriesName || m.espnMatch?.seriesName || m.competition || 'Match Centre'} • ${subSource}`;
-  $('scoreModal').style.zIndex = '2147483640';
-  $('scoreModal').classList.add('show');
-  document.querySelectorAll('[data-score-tab]').forEach(b => b.classList.toggle('active', b.dataset.scoreTab === 'scorecard'));
-
-  // Render immediately from available card/cache data without blocking on network
-  const cachedSc = scorecardCacheByKey.get(getMatchScoreCacheKey(m, 'sc'));
-  if (cachedSc) {
-    scoreCardData = cachedSc;
-    if (cachedSc.miniscore) scoreMiniData = cachedSc.miniscore;
-    if (Array.isArray(cachedSc.starNames) && cachedSc.starNames.length) scoreStarNames = cachedSc.starNames;
-  }
-  renderScorecard();
-
-  if (m.cricbuzzMatchId || m.espnMatchId) {
-    await loadScorecard(mySeq);
-  }
-
-  if (scorePollTimer) clearInterval(scorePollTimer);
-  scorePollTimer = setInterval(() => {
-    if ($('scoreModal').classList.contains('show') && scoreCurrentMatch && scoreSessionSeq === mySeq) {
-      refreshScoreMini(mySeq);
-      loadCommentary(true, mySeq);
-    }
-  }, 2500);
-}
 function applyBackgroundMatchesUpdate(nextSortedMatches) {
   const prevSig = getMatchesSnapshotSig(matches);
   const nextSig = getMatchesSnapshotSig(nextSortedMatches);
@@ -1959,7 +2026,8 @@ function resetScoreboardStateForMatch(m) {
 }
 
 async function openScoreboard(m) {
-  if (!m?.cricbuzzMatchId && !m?.espnMatchId) return;
+  if (!m) return;
+  ensureMatchHasCricketScoreLink(m);
   scoreCurrentMatch = m;
   scoreCurrentTab = 'scorecard';
   resetScoreboardStateForMatch(m);
@@ -1970,11 +2038,24 @@ async function openScoreboard(m) {
   $('scoreTitle').textContent = `${m.home} ${m.away ? 'vs ' + m.away : ''}`;
   const subSource = m.scoreProvider === 'espn' ? 'ESPN Cricinfo' : 'Cricbuzz';
   $('scoreSubtitle').textContent = `${m.cricbuzzMatch?.seriesName || m.espnMatch?.seriesName || m.competition || 'Match Centre'} • ${subSource}`;
+  $('scoreModal').style.zIndex = '2147483640';
   $('scoreModal').classList.add('show');
   document.querySelectorAll('[data-score-tab]').forEach(b => b.classList.toggle('active', b.dataset.scoreTab === 'scorecard'));
-  $('scoreContent').innerHTML = '<div class="notice">Loading innings scorecard…</div>';
 
-  await loadScorecard(mySeq);
+  const cachedSc = scorecardCacheByKey.get(getMatchScoreCacheKey(m, 'sc'));
+  if (cachedSc) {
+    scoreCardData = cachedSc;
+    if (cachedSc.miniscore) scoreMiniData = cachedSc.miniscore;
+    if (Array.isArray(cachedSc.starNames) && cachedSc.starNames.length) scoreStarNames = cachedSc.starNames;
+  }
+  renderScorecard();
+
+  if (m.cricbuzzMatchId || m.espnMatchId) {
+    await loadScorecard(mySeq);
+    if (m.scoreProvider === 'cricbuzz' && m.cricbuzzMatchId && typeof syncCricbuzzHub === 'function') {
+      syncCricbuzzHub(m, mySeq);
+    }
+  }
 
   if (scorePollTimer) clearInterval(scorePollTimer);
   scorePollTimer = setInterval(() => {
@@ -1982,7 +2063,7 @@ async function openScoreboard(m) {
       refreshScoreMini(mySeq);
       if (scoreCurrentTab === 'commentary') loadCommentary(true, mySeq);
     }
-  }, 6000);
+  }, 3000);
 }
 
 function openMatchPlayerFromScoreboard() {
@@ -2636,8 +2717,11 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
   let playTargetUrl = cleanUrl;
   if (!isDash) {
-    if (isSony || activeChannelProvider === 'sony') playTargetUrl = 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl);
-    else if (!cleanUrl.includes('fancode.com') && !cleanUrl.includes('akamaized.net') && !cleanUrl.includes('msnetworks.net')) playTargetUrl = proxy(cleanUrl);
+    if (isSony || activeChannelProvider === 'sony') {
+      playTargetUrl = 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl);
+    } else if (!cleanUrl.includes('fancode.com') && !cleanUrl.includes('akamaized.net') && !cleanUrl.includes('msnetworks.net')) {
+      playTargetUrl = proxy(cleanUrl);
+    }
   }
 
   const video = document.createElement('video');
@@ -2679,7 +2763,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     }
   };
 
-  // Start quickly once initial buffer is ready, or after 5s warmup
   warmupTimer = setTimeout(() => {
     bufferReady = true;
     const hasAnyFrameOrBuffer = (video.readyState >= 2) || hasEnoughBuffer() || hasStartedPlayingOnce;
@@ -2687,12 +2770,10 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       tryNextAvailableStream('Stream taking too long to load', STREAM_FAILOVER_DELAY_MS);
     }
     releaseLoaderAndPlay();
-  }, 5000);
+  }, 6000);
 
   video.addEventListener('loadedmetadata', () => {
-    if (!bufferReady && video.readyState >= 1) {
-      tryStartWhenBuffered();
-    }
+    if (!bufferReady && video.readyState >= 1) tryStartWhenBuffered();
   });
   video.addEventListener('canplay', tryStartWhenBuffered);
   video.addEventListener('progress', tryStartWhenBuffered);
@@ -2732,9 +2813,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         }
       } catch (_) {}
     }
-    if (video.paused && !video.ended) {
-      video.play().catch(() => {});
-    }
+    if (video.paused && !video.ended) video.play().catch(() => {});
   };
 
   video.addEventListener('waiting', nudgePlaybackSmoothly);
@@ -2747,9 +2826,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     if (Math.abs(cur - lastTime) < 0.05) {
       stuckTicks++;
       if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-      if (stuckTicks >= 2) {
-        nudgePlaybackSmoothly();
-      }
+      if (stuckTicks >= 2) nudgePlaybackSmoothly();
       if (stuckTicks >= 12 && !hasStartedPlayingOnce && video.readyState < 2) {
         clearInterval(stallWatchTimer);
         tryNextAvailableStream('Stream frozen', STREAM_FAILOVER_DELAY_MS);
@@ -2768,7 +2845,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     $('duration-time').innerText = isFinite(video.duration) && video.duration > 0 ? formatTime(video.duration) : 'LIVE';
   });
 
- if (isDash) {
+  if (isDash) {
     if (typeof shaka === 'undefined' || !shaka.Player.isBrowserSupported()) {
       clearTimeout(warmupTimer);
       if (!tryNextAvailableStream('DASH not supported', STREAM_FAILOVER_DELAY_MS)) {
@@ -3621,11 +3698,10 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
 
     battingTeam = batObj.batTeamName || batObj.teamName || mini?.batTeam?.teamName || mini?.batTeamName || '';
 
-    // 1. Active not-out batters from scorecard
     const notOutBats = allBats.filter(b => {
       if (!b || typeof b !== 'object') return false;
       const outDesc = String(b.outDesc || b.dismissal || '').trim().toLowerCase();
-      return !outDesc || /not\s*out|batting/i.test(outDesc) && !/\b(c\s+&|c\s+[a-z]|b\s+[a-z]|lbw|run\s*out|stumped|retired)\b/i.test(outDesc);
+      return !outDesc || (/not\s*out|batting/i.test(outDesc) && !/\b(c\s+&|c\s+[a-z]|b\s+[a-z]|lbw|run\s*out|stumped|retired)\b/i.test(outDesc));
     });
 
     notOutBats.forEach(b => {
@@ -3640,7 +3716,6 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
       });
     });
 
-    // Fallback to mini striker & non-striker if scorecard list is empty
     if (!batters.length && mini) {
       if (mini.batsmanStriker?.batName && isLikelyRealPlayerName(mini.batsmanStriker.batName)) {
         batters.push({
@@ -3663,52 +3738,55 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
       }
     }
 
-    // Determine exact striker: commentary > '*' in scorecard/starNames > mini.batsmanStriker > first active batter
+    // Reset all strike flags first so bat symbol never sticks to one batter
+    batters.forEach(x => { x.onStrike = false; });
+
     let strikerCandidate = '';
-    if (latestComm?.striker && isLikelyRealPlayerName(latestComm.striker)) {
-      strikerCandidate = String(latestComm.striker).replace(/\*+$/, '').trim();
-    } else if (mini?.batsmanStriker?.batName && isLikelyRealPlayerName(mini.batsmanStriker.batName)) {
+    if (mini?.batsmanStriker?.batName && isLikelyRealPlayerName(mini.batsmanStriker.batName)) {
       strikerCandidate = String(mini.batsmanStriker.batName).replace(/\*+$/, '').trim();
+    } else if (latestComm?.striker && isLikelyRealPlayerName(latestComm.striker)) {
+      strikerCandidate = String(latestComm.striker).replace(/\*+$/, '').trim();
     } else {
-      const starred = batters.find(x => x.onStrike);
-      if (starred) strikerCandidate = starred.name;
-      else if (batters.length) strikerCandidate = batters[0].name;
+      const starredBat = allBats.find(b => {
+        const rawB = String(b.batName || b.name || '').trim();
+        return rawB.endsWith('*') || (typeof isNameInStarList === 'function' && isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames));
+      });
+      if (starredBat) {
+        strikerCandidate = String(starredBat.batName || starredBat.name || '').replace(/\*+$/, '').trim();
+      } else if (batters.length) {
+        strikerCandidate = batters[0].name;
+      }
     }
 
     if (strikerCandidate && batters.length) {
       const idx = typeof findPlayerMatchInList === 'function'
         ? findPlayerMatchInList(strikerCandidate, batters, x => x.name)
         : batters.findIndex(x => x.name.toLowerCase() === strikerCandidate.toLowerCase());
-
       if (idx >= 0) {
-        batters.forEach((x, i) => { x.onStrike = (i === idx); });
-      } else {
-        batters.forEach((x, i) => { x.onStrike = (i === 0); });
+        batters[idx].onStrike = true;
       }
     }
 
-    // Put striker batter on top and keep at most 2 crease batters
     batters = batters
       .sort((a, b) => (b.onStrike ? 1 : 0) - (a.onStrike ? 1 : 0))
       .slice(0, 2);
 
-    // 2. Active bowler: commentary > '*' bowler > mini.bowlerStriker > latest bowler in list
+    // Bowler: starred (*) in scorecard > latestComm.bowler > mini.bowlerStriker > last bowler
     let bowlerCandidate = '';
-    if (latestComm?.bowler && isLikelyRealPlayerName(latestComm.bowler)) {
+    const starredBw = allBowls.find(bw => {
+      const rawB = String(bw.bowlName || bw.name || '').trim();
+      return rawB.endsWith('*') || (typeof isNameInStarList === 'function' && isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames));
+    });
+
+    if (starredBw) {
+      bowlerCandidate = String(starredBw.bowlName || starredBw.name || '').replace(/\*+$/, '').trim();
+    } else if (latestComm?.bowler && isLikelyRealPlayerName(latestComm.bowler)) {
       bowlerCandidate = String(latestComm.bowler).replace(/\*+$/, '').trim();
-    } else {
-      const starredBw = allBowls.find(bw => {
-        const rawB = String(bw.bowlName || bw.name || '').trim();
-        return rawB.endsWith('*') || (typeof isNameInStarList === 'function' && isNameInStarList(rawB.replace(/\*+$/, '').trim(), scoreStarNames));
-      });
-      if (starredBw) {
-        bowlerCandidate = String(starredBw.bowlName || starredBw.name || '').replace(/\*+$/, '').trim();
-      } else if (mini?.bowlerStriker?.bowlName && isLikelyRealPlayerName(mini.bowlerStriker.bowlName)) {
-        bowlerCandidate = String(mini.bowlerStriker.bowlName).replace(/\*+$/, '').trim();
-      } else if (allBowls.length) {
-        const lastBw = allBowls[allBowls.length - 1];
-        bowlerCandidate = String(lastBw.bowlName || lastBw.name || '').replace(/\*+$/, '').trim();
-      }
+    } else if (mini?.bowlerStriker?.bowlName && isLikelyRealPlayerName(mini.bowlerStriker.bowlName)) {
+      bowlerCandidate = String(mini.bowlerStriker.bowlName).replace(/\*+$/, '').trim();
+    } else if (allBowls.length) {
+      const lastBw = allBowls[allBowls.length - 1];
+      bowlerCandidate = String(lastBw.bowlName || lastBw.name || '').replace(/\*+$/, '').trim();
     }
 
     if (bowlerCandidate && isLikelyRealPlayerName(bowlerCandidate)) {
@@ -4435,24 +4513,6 @@ function renderMatchInfo() {
     </div>`;
 }
 
-function closeScoreboard() {
-  $('scoreModal').classList.remove('show');
-  if (scorePollTimer) clearInterval(scorePollTimer);
-  const m = scoreCurrentMatch;
-  scoreCurrentMatch = null;
-
-  if ($('playerModal').classList.contains('show') && activeMatchObj) {
-    const matchSlug = getMatchSlug(activeMatchObj);
-    const activeStreamBtn = document.querySelector('#streamList .streamBtn.active');
-    const chSlug = slugify(activeStreamBtn?.querySelector('span')?.textContent || activeMatchObj.streams?.[0]?.name || '');
-    updatePageUrl(matchSlug, `${activeMatchObj.home} vs ${activeMatchObj.away || ''}`, chSlug);
-    const v = $('main-video');
-    if (v && v.paused) v.play().catch(() => {});
-    return;
-  }
-
-  if (m) updatePageUrl('', 'ARENA — Premium Sports Live OTT');
-}
 
 async function loadNews() {
   try {
@@ -4690,6 +4750,21 @@ async function syncCricbuzzHub(m, seq) {
     renderDynamicScoreTabs(m);
     renderActiveScoreTabView(m);
   } catch (_) {}
+}
+
+function openScoreboardForActiveMatch() {
+  const target = scoreCurrentMatch || activeMatchObj;
+  if (!target) return;
+  $('playerModal')?.classList.remove('show');
+  openScoreboard(target);
+}
+
+function renderCommentary() {
+  loadCommentary(false, scoreSessionSeq);
+}
+
+function renderMatchDetails() {
+  renderMatchInfo();
 }
 
 function renderActiveScoreTabView(m) {
