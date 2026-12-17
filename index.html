@@ -2930,69 +2930,85 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (isHls) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
       let mediaRecoveries = 0;
-      const hlsInst = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        backBufferLength: 15,
-        maxBufferLength: 24,
-        maxMaxBufferLength: 36,
-        liveSyncDurationCount: 3,
-        liveMaxLatencyDurationCount: 8,
-        startLevel: 0,
-        capLevelToPlayerSize: false,
-        manifestLoadingTimeOut: 12000,
-        manifestLoadingMaxRetry: 5,
-        levelLoadingTimeOut: 12000,
-        levelLoadingMaxRetry: 5,
-        fragLoadingTimeOut: 12000,
-        fragLoadingMaxRetry: 6,
-        xhrSetup: (xhr, reqUrl) => {
-          xhr.withCredentials = false;
-          if (playTargetUrl.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) {
-            xhr.open('GET', 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(reqUrl), true);
+      let triedProxyFallback = (playTargetUrl !== cleanUrl);
+
+      const attachHls = (srcToLoad) => {
+        if (window.activeHlsInstance) {
+          try { window.activeHlsInstance.destroy(); } catch (_) {}
+          window.activeHlsInstance = null;
+        }
+        const hlsInst = new Hls({
+          enableWorker: true,
+          lowLatencyMode: false,
+          backBufferLength: 15,
+          maxBufferLength: 24,
+          maxMaxBufferLength: 36,
+          liveSyncDurationCount: 3,
+          liveMaxLatencyDurationCount: 8,
+          startLevel: 0,
+          capLevelToPlayerSize: false,
+          manifestLoadingTimeOut: 12000,
+          manifestLoadingMaxRetry: 5,
+          levelLoadingTimeOut: 12000,
+          levelLoadingMaxRetry: 5,
+          fragLoadingTimeOut: 12000,
+          fragLoadingMaxRetry: 6,
+          xhrSetup: (xhr, reqUrl) => {
+            xhr.withCredentials = false;
+            if (srcToLoad.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) {
+              xhr.open('GET', 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(reqUrl), true);
+            }
+            Object.entries(requestHeaders || {}).forEach(([k, v]) => {
+              if (!/^(cookie|user-agent|referer|origin|host|content-length)$/i.test(k)) {
+                try { xhr.setRequestHeader(k, String(v)); } catch (_) {}
+              }
+            });
           }
-          Object.entries(requestHeaders || {}).forEach(([k, v]) => {
-            if (!/^(cookie|user-agent|referer|origin|host|content-length)$/i.test(k)) {
-              try { xhr.setRequestHeader(k, String(v)); } catch (_) {}
-            }
-          });
-        }
-      });
-      window.activeHlsInstance = hlsInst;
-      hlsInst.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
-        if (Array.isArray(data?.levels) && data.levels.length > 0) {
-          const idx240 = pickClosestHlsLevelIndex(data.levels, 240);
-          hlsInst.startLevel = idx240;
-          hlsInst.currentLevel = idx240;
-        }
-        tryStartWhenBuffered();
-        video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
-      });
-      hlsInst.on(Hls.Events.FRAG_BUFFERED, () => {
-        tryStartWhenBuffered();
-      });
-      hlsInst.on(Hls.Events.ERROR, (_e, data) => {
-        if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-        if (data && data.fatal) {
-          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 3) {
-            mediaRecoveries++;
-            try { hlsInst.recoverMediaError(); } catch (_) {}
-            video.play().catch(() => {});
-          } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            try { hlsInst.startLoad(); } catch (_) {}
-            if (!hasStartedPlayingOnce) {
-              tryNextAvailableStream('HLS network slow/unavailable', STREAM_FAILOVER_DELAY_MS);
-            }
-          } else {
-            try { hlsInst.startLoad(); } catch (_) {}
-            if (!hasStartedPlayingOnce) {
-              tryNextAvailableStream('HLS stream unavailable', STREAM_FAILOVER_DELAY_MS);
+        });
+        window.activeHlsInstance = hlsInst;
+        hlsInst.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
+          if (Array.isArray(data?.levels) && data.levels.length > 0) {
+            const idx240 = pickClosestHlsLevelIndex(data.levels, 240);
+            hlsInst.startLevel = idx240;
+            hlsInst.currentLevel = idx240;
+          }
+          tryStartWhenBuffered();
+          video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+        });
+        hlsInst.on(Hls.Events.FRAG_BUFFERED, () => {
+          tryStartWhenBuffered();
+        });
+        hlsInst.on(Hls.Events.ERROR, (_e, data) => {
+          if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
+          if (data && data.fatal) {
+            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 3) {
+              mediaRecoveries++;
+              try { hlsInst.recoverMediaError(); } catch (_) {}
+              video.play().catch(() => {});
+            } else if (!hasStartedPlayingOnce && !triedProxyFallback && cleanUrl && !srcToLoad.includes('/api/proxy')) {
+              triedProxyFallback = true;
+              attachHls(proxy(cleanUrl));
+            } else if (!hasStartedPlayingOnce && !triedProxyFallback && cleanUrl && srcToLoad.includes('/api/proxy')) {
+              triedProxyFallback = true;
+              attachHls(cleanUrl);
+            } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+              try { hlsInst.startLoad(); } catch (_) {}
+              if (!hasStartedPlayingOnce) {
+                tryNextAvailableStream('HLS network slow/unavailable', STREAM_FAILOVER_DELAY_MS);
+              }
+            } else {
+              try { hlsInst.startLoad(); } catch (_) {}
+              if (!hasStartedPlayingOnce) {
+                tryNextAvailableStream('HLS stream unavailable', STREAM_FAILOVER_DELAY_MS);
+              }
             }
           }
-        }
-      });
-      hlsInst.loadSource(playTargetUrl);
-      hlsInst.attachMedia(video);
+        });
+        hlsInst.loadSource(srcToLoad);
+        hlsInst.attachMedia(video);
+      };
+
+      attachHls(playTargetUrl);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
       video.src = playTargetUrl;
       video.load();
