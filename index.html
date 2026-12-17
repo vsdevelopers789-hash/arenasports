@@ -2714,7 +2714,9 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (!isDash) {
     if (isSony || activeChannelProvider === 'sony') {
       playTargetUrl = 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl);
-    } else if (!cleanUrl.includes('fancode.com') && !cleanUrl.includes('akamaized.net') && !cleanUrl.includes('msnetworks.net')) {
+    } else if (/fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl)) {
+      playTargetUrl = cleanUrl;
+    } else {
       playTargetUrl = proxy(cleanUrl);
     }
   }
@@ -2765,7 +2767,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       tryNextAvailableStream('Stream taking too long to load', STREAM_FAILOVER_DELAY_MS);
     }
     releaseLoaderAndPlay();
-  }, 6500);
+  }, 7000);
 
   video.addEventListener('loadedmetadata', () => {
     if (!bufferReady && video.readyState >= 1) tryStartWhenBuffered();
@@ -2905,7 +2907,11 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         }
       });
 
-      await player.load(cleanUrl);
+      try {
+        await player.load(cleanUrl);
+      } catch (_) {
+        await player.load(proxy(cleanUrl));
+      }
       tryStartWhenBuffered();
       video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
     } catch (err) {
@@ -4614,10 +4620,10 @@ function applyOppositeDeviceViewUi() {
 
   if (btn) {
     if (effective === 'mobile') {
-      btn.innerHTML = '<i class="fa-solid fa-desktop"></i><span>Desktop View</span>';
+      btn.innerHTML = '<i class="fa-solid fa-desktop"></i><span></span>';
       btn.title = 'Switch to Desktop View';
     } else {
-      btn.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i><span>Mobile View</span>';
+      btn.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i><span></span>';
       btn.title = 'Switch to Mobile View';
     }
   }
