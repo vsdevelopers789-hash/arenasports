@@ -2930,7 +2930,11 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (isHls) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
       let mediaRecoveries = 0;
-      let triedProxyFallback = (playTargetUrl !== cleanUrl);
+      const initialHlsUrl = isSony || activeChannelProvider === 'sony'
+        ? 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl)
+        : proxy(cleanUrl);
+      const fallbackHlsUrl = cleanUrl;
+      let triedFallback = false;
 
       const attachHls = (srcToLoad) => {
         if (window.activeHlsInstance) {
@@ -2947,12 +2951,12 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
           liveMaxLatencyDurationCount: 8,
           startLevel: 0,
           capLevelToPlayerSize: false,
-          manifestLoadingTimeOut: 12000,
-          manifestLoadingMaxRetry: 5,
-          levelLoadingTimeOut: 12000,
-          levelLoadingMaxRetry: 5,
-          fragLoadingTimeOut: 12000,
-          fragLoadingMaxRetry: 6,
+          manifestLoadingTimeOut: 6000,
+          manifestLoadingMaxRetry: 2,
+          levelLoadingTimeOut: 6000,
+          levelLoadingMaxRetry: 2,
+          fragLoadingTimeOut: 6000,
+          fragLoadingMaxRetry: 2,
           xhrSetup: (xhr, reqUrl) => {
             xhr.withCredentials = false;
             if (srcToLoad.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) {
@@ -2985,12 +2989,9 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
               mediaRecoveries++;
               try { hlsInst.recoverMediaError(); } catch (_) {}
               video.play().catch(() => {});
-            } else if (!hasStartedPlayingOnce && !triedProxyFallback && cleanUrl && !srcToLoad.includes('/api/proxy')) {
-              triedProxyFallback = true;
-              attachHls(proxy(cleanUrl));
-            } else if (!hasStartedPlayingOnce && !triedProxyFallback && cleanUrl && srcToLoad.includes('/api/proxy')) {
-              triedProxyFallback = true;
-              attachHls(cleanUrl);
+            } else if (!hasStartedPlayingOnce && !triedFallback && fallbackHlsUrl && srcToLoad !== fallbackHlsUrl) {
+              triedFallback = true;
+              attachHls(fallbackHlsUrl);
             } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
               try { hlsInst.startLoad(); } catch (_) {}
               if (!hasStartedPlayingOnce) {
@@ -3008,9 +3009,9 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         hlsInst.attachMedia(video);
       };
 
-      attachHls(playTargetUrl);
+      attachHls(initialHlsUrl);
     } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
-      video.src = playTargetUrl;
+      video.src = cleanUrl;
       video.load();
       video.play().catch(() => {
         if (!hasStartedPlayingOnce) {
