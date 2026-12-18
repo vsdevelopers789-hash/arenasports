@@ -2990,7 +2990,13 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
               mediaRecoveries++;
               try { hlsInst.recoverMediaError(); } catch (_) {}
               video.play().catch(() => {});
-            } else if (!hasStartedPlayingOnce && !triedFallback && fallbackHlsUrl && srcToLoad !== fallbackHlsUrl) {
+            } else if (
+              !hasStartedPlayingOnce &&
+              !triedFallback &&
+              fallbackHlsUrl &&
+              srcToLoad !== fallbackHlsUrl &&
+              data.response?.code !== 403
+            ) {
               triedFallback = true;
               attachHls(fallbackHlsUrl);
             } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
