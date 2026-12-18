@@ -2517,8 +2517,9 @@ function pickClosestHlsLevelIndex(levels, targetHeight) {
   return bestIdx;
 }
 
-function applyAdaptiveQualityRange(minH = 144, maxH = 9999) {
-  manualQualityOverride = null;
+function applyAdaptiveQualityRange(minH = 144, maxH = 720) {
+  // Automatic quality is always source/network adaptive; never override a user's manual selection.
+  if (manualQualityOverride) return;
   const currentShaka = window.activeShakaInstance, currentHls = window.activeHlsInstance;
   if (currentShaka && typeof currentShaka.configure === 'function') {
     currentShaka.configure({
@@ -2527,20 +2528,41 @@ function applyAdaptiveQualityRange(minH = 144, maxH = 9999) {
     });
   }
   if (currentHls && Array.isArray(currentHls.levels) && currentHls.levels.length > 0) {
-    const allowed = currentHls.levels.map((lvl, idx) => ({ h: lvl.height || 0, idx })).filter(x => x.h >= minH && x.h <= maxH).map(x => x.idx);
-    if (allowed.length === 1) currentHls.currentLevel = allowed[0];
-    else if (allowed.length > 1) { currentHls.autoLevelCapping = maxH; currentHls.currentLevel = -1; }
-    else currentHls.currentLevel = pickClosestHlsLevelIndex(currentHls.levels, minH);
+    const allowed = currentHls.levels.map((lvl, idx) => ({ h: lvl.height || 0, idx }))
+      .filter(x => x.h >= minH && x.h <= maxH).map(x => x.idx);
+    if (allowed.length === 1) {
+      currentHls.autoLevelCapping = allowed[0];
+      currentHls.currentLevel = -1;
+    } else if (allowed.length > 1) {
+      currentHls.autoLevelCapping = Math.max(...allowed);
+      currentHls.currentLevel = -1;
+    } else {
+      // If the source has no rendition in the requested range, choose its lowest available level.
+      const lowest = currentHls.levels.reduce((best, lvl, idx, arr) =>
+        (lvl.height || Infinity) < (arr[best].height || Infinity) ? idx : best, 0);
+      currentHls.autoLevelCapping = lowest;
+      currentHls.currentLevel = -1;
+    }
   }
+}
+
+function getPlayerBandwidthEstimate() {
+  const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  const downlink = Number(connection?.downlink || 0); // Mbps, when browser exposes it
+  if (downlink > 0) return Math.max(180000, Math.min(5000000, Math.round(downlink * 1000000 * 0.55)));
+  const type = String(connection?.effectiveType || '').toLowerCase();
+  if (type === 'slow-2g' || type === '2g') return 180000;
+  if (type === '3g') return 450000;
+  if (type === '4g') return 1200000;
+  return 500000; // conservative first estimate; ABR adapts from actual segment downloads
 }
 
 function applyCustomPlayerQuality(targetHeight) {
   const currentShaka = window.activeShakaInstance, currentHls = window.activeHlsInstance;
   if (targetHeight === 'auto') {
     manualQualityOverride = null;
-    if (currentShaka) currentShaka.configure({ abr: { enabled: true, minHeight: 144, maxHeight: 9999 } });
-    if (currentHls) { currentHls.autoLevelCapping = -1; currentHls.currentLevel = -1; }
-    showZoomToast("Quality: Auto (144p+)"); return;
+    applyAdaptiveQualityRange(144, 720);
+    showZoomToast("Quality: Auto (Smart Adaptive)"); return;
   }
   manualQualityOverride = parseInt(targetHeight, 10);
   if (currentShaka && typeof currentShaka.getVariantTracks === 'function') {
@@ -2587,7 +2609,7 @@ function toggleQualityMenu(e) {
     const item = document.createElement('div');
     const isSelected = String(q) === String(activeHeight);
     item.className = `q-item${isSelected ? ' selected' : ''}`;
-    item.innerText = q === 'auto' ? 'Auto (144p+ Adaptive)' : `${q}p${isSelected ? ' (Active)' : ''}`;
+    item.innerText = q === 'auto' ? 'Auto (Smart Adaptive)' : `${q}p${isSelected ? ' (Active)' : ''}`;
     item.onclick = (ev) => {
       ev.stopPropagation();
       qList.querySelectorAll('.q-item').forEach(el => el.classList.remove('selected'));
@@ -2677,8 +2699,8 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   $('locked-ui').style.display = 'none';
   if (loader) {
     loader.style.display = 'flex';
-    const t = loader.querySelector('.player-loading-text'); if (t) t.textContent = 'Warming buffer at 240p...';
-    const h = loader.querySelector('.player-loading-title'); if (h) h.textContent = '240p Buffer Warmup';
+    const t = loader.querySelector('.player-loading-text'); if (t) t.textContent = 'Optimizing stream quality and buffer...';
+    const h = loader.querySelector('.player-loading-title'); if (h) h.textContent = 'Smart Adaptive Playback';
   }
   if (pControls) { pControls.style.display = 'flex'; pControls.classList.add('show'); }
   $('v-title').innerText = streamTitle || 'Live Stream';
@@ -2733,24 +2755,28 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   let bufferReady = false;
   let hasStartedPlayingOnce = false;
 
-  const hasEnoughBuffer = () => {
+  const getBufferedAhead = () => {
     try {
-      const b = video.buffered;
-      if (!b || b.length === 0) return false;
-      const cur = video.currentTime || 0;
-      for (let i = 0; i < b.length; i++) {
-        if (b.start(i) <= cur + 1.0 && (b.end(i) - cur) >= 4.0) return true;
+      const ranges = video.buffered;
+      const current = video.currentTime || 0;
+      if (!ranges || !ranges.length) return 0;
+      for (let i = 0; i < ranges.length; i++) {
+        if (ranges.start(i) <= current + 1.25 && ranges.end(i) >= current - 0.25) {
+          return Math.max(0, ranges.end(i) - current);
+        }
       }
     } catch (_) {}
-    return video.readyState >= 3;
+    return 0;
   };
+
+  const hasEnoughBuffer = () => getBufferedAhead() >= 7 || video.readyState >= 3;
 
   const releaseLoaderAndPlay = () => {
     clearTimeout(warmupTimer);
     if (loader) loader.style.display = 'none';
     const playBtn = $('p-play-btn'); if (playBtn) playBtn.className = "fa-solid fa-pause";
-    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 9999);
-    video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 720);
+    video.play().catch(() => { /* Autoplay may require a user gesture; keep the player controls available. */ });
   };
 
   const tryStartWhenBuffered = () => {
@@ -2768,7 +2794,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       tryNextAvailableStream('Stream taking too long to load', STREAM_FAILOVER_DELAY_MS);
     }
     releaseLoaderAndPlay();
-  }, 7000);
+  }, 15000);
 
   video.addEventListener('loadedmetadata', () => {
     if (!bufferReady && video.readyState >= 1) tryStartWhenBuffered();
@@ -2801,40 +2827,117 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     }
   });
 
-  const nudgePlaybackSmoothly = () => {
-    if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-    if (window.activeHlsInstance) {
+  // Recovery is staged and rate-limited: avoid repeatedly resetting a stream while it is recovering.
+  let lastRecoveryAt = 0, recoveryStage = 0, lastLiveCatchupAt = 0;
+  const recoverStreamEngine = (deep = false) => {
+    if (video.paused || video.ended || document.hidden) return;
+    const now = Date.now();
+    const cooldown = deep ? 12000 : 6000;
+    if (now - lastRecoveryAt < cooldown) return;
+    lastRecoveryAt = now;
+    recoveryStage = Math.min(3, recoveryStage + 1);
+
+    // In Auto mode, move to a conservative rendition before attempting engine recovery.
+    if (!manualQualityOverride) {
+      const cap = recoveryStage >= 2 ? 240 : 360;
+      applyAdaptiveQualityRange(144, cap);
+    }
+
+    const hls = window.activeHlsInstance;
+    if (hls) {
       try {
-        window.activeHlsInstance.startLoad();
-        if (window.activeHlsInstance.liveSyncPosition && Math.abs((window.activeHlsInstance.liveSyncPosition - video.currentTime)) > 12) {
-          video.currentTime = window.activeHlsInstance.liveSyncPosition;
+        // Keep the current source; restart segment loading rather than destroying/re-attaching HLS.
+        if (typeof hls.startLoad === 'function') hls.startLoad(-1);
+        if (deep && video.error && typeof hls.recoverMediaError === 'function') hls.recoverMediaError();
+        if (!manualQualityOverride && Array.isArray(hls.levels) && hls.levels.length) {
+          const safe = hls.levels.map((l, i) => ({ i, h: Number(l.height) || 0, br: Number(l.bitrate) || 0 }))
+            .filter(x => x.h > 0 && x.h <= (recoveryStage >= 2 ? 240 : 360))
+            .sort((a, b) => a.br - b.br);
+          if (safe.length) hls.nextLevel = safe[0].i;
+        }
+      } catch (_) { try { hls.startLoad(); } catch (_) {} }
+    }
+
+    // HLS live streams can drift far behind the live edge after a long stall.
+    // Catch up only after a deep recovery, only for a real live seekable range,
+    // and never more than once per 30 seconds.
+    if (hls && deep && now - lastLiveCatchupAt > 30000) {
+      try {
+        const ranges = video.seekable;
+        if (ranges && ranges.length) {
+          const liveEnd = ranges.end(ranges.length - 1);
+          const liveStart = ranges.start(ranges.length - 1);
+          const behind = liveEnd - (video.currentTime || 0);
+          if (Number.isFinite(behind) && behind > 35 && liveEnd > liveStart) {
+            lastLiveCatchupAt = now;
+            video.currentTime = Math.max(liveStart, liveEnd - 10);
+          }
         }
       } catch (_) {}
     }
-    if (video.paused && !video.ended) video.play().catch(() => {});
+
+    const shakaPlayer = window.activeShakaInstance;
+    if (shakaPlayer) {
+      try {
+        shakaPlayer.configure({
+          abr: { enabled: !manualQualityOverride, defaultBandwidthEstimate: Math.max(180000, Math.round(getPlayerBandwidthEstimate() * (recoveryStage >= 2 ? 0.45 : 0.65))) },
+          restrictions: manualQualityOverride ? {} : { minHeight: 144, maxHeight: recoveryStage >= 2 ? 240 : 360 }
+        });
+        if (typeof shakaPlayer.retryStreaming === 'function') shakaPlayer.retryStreaming();
+      } catch (_) {}
+      // Only catch up a live stream after a prolonged freeze and never more than once per 30s.
+      if (deep && now - lastLiveCatchupAt > 30000 && typeof shakaPlayer.isLive === 'function' && shakaPlayer.isLive() && typeof shakaPlayer.seekRange === 'function') {
+        try {
+          const range = shakaPlayer.seekRange();
+          const behind = range?.end - (video.currentTime || 0);
+          if (Number.isFinite(behind) && behind > 35) {
+            lastLiveCatchupAt = now;
+            video.currentTime = Math.max(range.start || 0, range.end - 10);
+          }
+        } catch (_) {}
+      }
+    }
   };
 
+  const nudgePlaybackSmoothly = () => {
+    // Do not interfere when the browser still has a usable buffer.
+    if (getBufferedAhead() < 1.25) recoverStreamEngine(false);
+  };
   video.addEventListener('waiting', nudgePlaybackSmoothly);
   video.addEventListener('stalled', nudgePlaybackSmoothly);
 
-  let lastTime = -1, stuckTicks = 0;
+  let lastTime = -1, stuckTicks = 0, stableTicks = 0;
   stallWatchTimer = setInterval(() => {
-    if (!video || video.paused || video.ended) return;
+    if (!video || video.ended || video.paused) return;
     const cur = video.currentTime || 0;
-    if (Math.abs(cur - lastTime) < 0.05) {
+    const bufferAhead = getBufferedAhead();
+    const isAdvancing = lastTime >= 0 && Math.abs(cur - lastTime) >= 0.05;
+    if (!isAdvancing) {
       stuckTicks++;
-      if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-      if (stuckTicks >= 2) nudgePlaybackSmoothly();
-      if (stuckTicks >= 12 && !hasStartedPlayingOnce && video.readyState < 2) {
+      stableTicks = 0;
+      // Do not lower quality just because a live stream is temporarily waiting with buffer available.
+      if (stuckTicks >= 2 && bufferAhead < 2.5 && !manualQualityOverride) applyAdaptiveQualityRange(144, 240);
+      if (stuckTicks >= 3 && bufferAhead < 1.25) recoverStreamEngine(stuckTicks >= 8);
+      // Keep an established source alive; fail over only if playback never began.
+      if (stuckTicks >= 30 && !hasStartedPlayingOnce && video.readyState < 2) {
         clearInterval(stallWatchTimer);
-        tryNextAvailableStream('Stream frozen', STREAM_FAILOVER_DELAY_MS);
+        tryNextAvailableStream('Stream frozen before playback', STREAM_FAILOVER_DELAY_MS);
       }
     } else {
       stuckTicks = 0;
-      if (bufferReady && !manualQualityOverride) applyAdaptiveQualityRange(144, 9999);
+      stableTicks++;
+      if (stableTicks >= 4) recoveryStage = 0;
+      // Prevent a stall before it happens: lower the ceiling while the buffer drains,
+      // even if the playhead is still moving. Manual quality remains untouched.
+      if (!manualQualityOverride && bufferAhead < 1.8) applyAdaptiveQualityRange(144, 240);
+      else if (!manualQualityOverride && bufferAhead < 3.5) applyAdaptiveQualityRange(144, 360);
+      // Increase quality gradually only after both playback and buffer remain healthy.
+      if (bufferAhead >= 8 && stableTicks === 8 && !manualQualityOverride) applyAdaptiveQualityRange(144, 360);
+      if (bufferAhead >= 13 && stableTicks === 16 && !manualQualityOverride) applyAdaptiveQualityRange(144, 480);
+      if (bufferAhead >= 18 && stableTicks === 28 && !manualQualityOverride) applyAdaptiveQualityRange(144, 720);
     }
     lastTime = cur;
-  }, 1500);
+  }, 2000);
 
   video.addEventListener('timeupdate', () => {
     tryStartWhenBuffered();
@@ -2886,13 +2989,23 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       });
 
       const config = {
-        abr: { enabled: true, defaultBandwidthEstimate: 250000 },
+        abr: { enabled: true, defaultBandwidthEstimate: Math.min(getPlayerBandwidthEstimate(), 650000), switchInterval: 3, },
         streaming: {
-          bufferingGoal: 15,
-          rebufferingGoal: 2,
-          bufferBehind: 30,
+          bufferingGoal: 30,
+          rebufferingGoal: 6,
+          bufferBehind: 24,
           jumpLargeGaps: true,
-          retryParameters: { maxAttempts: 5, baseDelay: 500, backoffFactor: 1.5 }
+          gapDetectionThreshold: 0.5,
+          stallEnabled: true,
+          stallThreshold: 1.5,
+          stallSkip: 0.1,
+          retryParameters: {
+            maxAttempts: 10,
+            baseDelay: 700,
+            backoffFactor: 1.5,
+            fuzzFactor: 0.25,
+            timeout: 18000
+          }
         }
       };
       if (Object.keys(mergedClearKeys).length > 0) {
@@ -2914,7 +3027,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         await player.load(proxy(cleanUrl));
       }
       tryStartWhenBuffered();
-      video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
+      video.play().catch(() => { /* Autoplay may require a user gesture; keep the player controls available. */ });
     } catch (err) {
       clearTimeout(warmupTimer);
       if (!tryNextAvailableStream('DASH load failed', STREAM_FAILOVER_DELAY_MS)) {
@@ -2930,7 +3043,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
   if (isHls) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-      let mediaRecoveries = 0;
       const isDirectFriendly = /fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl);
       const initialHlsUrl = (isSony || activeChannelProvider === 'sony')
         ? 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl)
@@ -2946,19 +3058,30 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         const hlsInst = new Hls({
           enableWorker: true,
           lowLatencyMode: false,
-          backBufferLength: 15,
-          maxBufferLength: 24,
-          maxMaxBufferLength: 36,
-          liveSyncDurationCount: 3,
-          liveMaxLatencyDurationCount: 8,
-          startLevel: 0,
-          capLevelToPlayerSize: false,
-          manifestLoadingTimeOut: 6000,
-          manifestLoadingMaxRetry: 2,
-          levelLoadingTimeOut: 6000,
-          levelLoadingMaxRetry: 2,
-          fragLoadingTimeOut: 6000,
-          fragLoadingMaxRetry: 2,
+          backBufferLength: 10,
+          maxBufferLength: 45,
+          maxMaxBufferLength: 65,
+          maxBufferSize: 48 * 1000 * 1000,
+          maxBufferHole: 0.5,
+          liveSyncDurationCount: 6,
+          liveMaxLatencyDurationCount: 18,
+          maxLiveSyncPlaybackRate: 1.08,
+          startLevel: -1,
+          abrEwmaDefaultEstimate: getPlayerBandwidthEstimate(),
+          abrBandWidthFactor: 0.62,
+          abrBandWidthUpFactor: 0.45,
+          capLevelToPlayerSize: true,
+          manifestLoadingTimeOut: 15000,
+          manifestLoadingMaxRetry: 8,
+          manifestLoadingRetryDelay: 800,
+          levelLoadingTimeOut: 15000,
+          levelLoadingMaxRetry: 8,
+          levelLoadingRetryDelay: 800,
+          fragLoadingTimeOut: 15000,
+          fragLoadingMaxRetry: 8,
+          fragLoadingRetryDelay: 700,
+          fragLoadingMaxRetryTimeout: 24000,
+          nudgeMaxRetry: 10,
           xhrSetup: (xhr, reqUrl) => {
             xhr.withCredentials = false;
             if (srcToLoad.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) {
@@ -2972,47 +3095,47 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
           }
         });
         window.activeHlsInstance = hlsInst;
-        hlsInst.on(Hls.Events.MANIFEST_PARSED, (_, data) => {
-          if (Array.isArray(data?.levels) && data.levels.length > 0) {
-            const idx240 = pickClosestHlsLevelIndex(data.levels, 240);
-            hlsInst.startLevel = idx240;
-            hlsInst.currentLevel = idx240;
-          }
+        hlsInst.on(Hls.Events.MANIFEST_PARSED, () => {
           tryStartWhenBuffered();
           video.play().catch(() => { video.muted = true; video.play().catch(() => {}); });
         });
-        hlsInst.on(Hls.Events.FRAG_BUFFERED, () => {
-          tryStartWhenBuffered();
-        });
+        hlsInst.on(Hls.Events.FRAG_BUFFERED, tryStartWhenBuffered);
+
+        let mediaRecoveries = 0;
+        let networkRecoveries = 0;
+
         hlsInst.on(Hls.Events.ERROR, (_e, data) => {
-          if (!manualQualityOverride) applyAdaptiveQualityRange(144, 240);
-          if (data && data.fatal) {
-            if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 3) {
-              mediaRecoveries++;
-              try { hlsInst.recoverMediaError(); } catch (_) {}
-              video.play().catch(() => {});
-            } else if (
-              !hasStartedPlayingOnce &&
-              !triedFallback &&
-              fallbackHlsUrl &&
-              srcToLoad !== fallbackHlsUrl &&
-              data.response?.code !== 403
-            ) {
+          if (!data || !data.fatal) return;
+
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries < 4) {
+            mediaRecoveries++;
+            try { hlsInst.recoverMediaError(); } catch (_) {}
+            video.play().catch(() => {});
+            return;
+          }
+
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            networkRecoveries++;
+            if (!hasStartedPlayingOnce && !triedFallback && fallbackHlsUrl && srcToLoad !== fallbackHlsUrl && data.response?.code !== 403) {
               triedFallback = true;
               attachHls(fallbackHlsUrl);
-            } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-              try { hlsInst.startLoad(); } catch (_) {}
-              if (!hasStartedPlayingOnce) {
-                tryNextAvailableStream('HLS network slow/unavailable', STREAM_FAILOVER_DELAY_MS);
-              }
-            } else {
-              try { hlsInst.startLoad(); } catch (_) {}
-              if (!hasStartedPlayingOnce) {
-                tryNextAvailableStream('HLS stream unavailable', STREAM_FAILOVER_DELAY_MS);
-              }
+              return;
             }
+            // Once playing has started, do NOT switch servers mid-stream; just retry loading
+            try { hlsInst.startLoad(); } catch (_) {}
+            if (!hasStartedPlayingOnce && networkRecoveries >= 3) {
+              tryNextAvailableStream('HLS network slow/unavailable', STREAM_FAILOVER_DELAY_MS);
+            }
+            return;
+          }
+
+          if (!hasStartedPlayingOnce) {
+            tryNextAvailableStream('HLS stream unavailable', STREAM_FAILOVER_DELAY_MS);
+          } else {
+            try { hlsInst.startLoad(); } catch (_) {}
           }
         });
+
         hlsInst.loadSource(srcToLoad);
         hlsInst.attachMedia(video);
       };
@@ -3022,9 +3145,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       video.src = cleanUrl;
       video.load();
       video.play().catch(() => {
-        if (!hasStartedPlayingOnce) {
-          tryNextAvailableStream('Native HLS playback failed', STREAM_FAILOVER_DELAY_MS);
-        }
+        if (!hasStartedPlayingOnce) tryNextAvailableStream('Native HLS playback failed', STREAM_FAILOVER_DELAY_MS);
       });
     }
     return;
