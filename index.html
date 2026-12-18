@@ -54,19 +54,10 @@ button{cursor:pointer}
 .btnPrimary{border:0;border-radius:24px;background:var(--accent);color:white;font-weight:850;padding:12px 24px;font-size:14px;display:inline-flex;align-items:center;gap:8px}
 .btnSecondary{border:1px solid rgba(255,255,255,0.3);border-radius:24px;background:rgba(255,255,255,0.1);color:white;padding:12px 22px;font-size:14px}
 
-.viewBadgeBtn{
-  background:#111928;border:1px solid rgba(255,255,255,0.18);color:#e2e8f0;
-  border-radius:18px;padding:6px 12px;font-size:12px;font-weight:800;
-  display:inline-flex;align-items:center;gap:6px;white-space:nowrap
-}
+.viewBadgeBtn{background:#111928;border:1px solid rgba(255,255,255,0.18);color:#e2e8f0;border-radius:18px;padding:6px 12px;font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .viewBadgeBtn:hover{border-color:#22d3ee;color:#fff}
 .matchViewerBadge{position:absolute;top:8px;right:10px;z-index:3;display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:14px;background:rgba(2,6,23,.88);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:10px;font-weight:900;box-shadow:0 3px 12px #0008;backdrop-filter:blur(8px)}
 .matchViewerBadge i{color:#67e8f9;font-size:10px}.categoryViewerBadge{display:inline-flex;align-items:center;gap:5px;margin-left:9px;padding:3px 8px;border-radius:12px;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.25);color:#a5f3fc;font-size:11px;font-weight:800;vertical-align:middle;white-space:nowrap}.categoryViewerBadge i{font-size:10px}
-.cardViewerPill{
-  display:inline-flex;align-items:center;gap:4px;
-  background:rgba(15,23,42,0.88);border:1px solid rgba(255,255,255,0.14);
-  color:#e2e8f0;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:12px
-}
 
 body.force-mobile-view .top{height:62px;padding:0 4%;gap:10px}
 body.force-mobile-view .nav{display:none!important}
@@ -233,9 +224,6 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 .commEventPill.four{background:#2563eb}
 .commEventPill.six{background:#16a34a}
 .commEventPill.wicket{background:#dc2626}
-.overSummaryCard{background:linear-gradient(145deg,#17233b,#0f172a);border:1px solid rgba(56,189,248,0.3);border-radius:12px;padding:12px 16px;margin:12px 0}
-.overSummaryTop{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.1);padding-bottom:8px;margin-bottom:8px;font-weight:900;font-size:13px;color:#38bdf8}
-.overSummaryGrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:12px;color:#cbd5e1}
 
 .newsCard{flex:0 0 300px;scroll-snap-align:start;background:#111928;border:1px solid rgba(255,255,255,0.1);border-radius:16px;overflow:hidden;transition:.25s ease;display:flex;flex-direction:column}
 .newsCard img{width:100%;height:145px;object-fit:cover}
@@ -247,7 +235,9 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 .scoreSideAd{flex:0 0 180px;align-self:stretch;min-height:calc(100vh - 64px);background:#0b1220;border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px}
 .scoreSideAdSticky{position:sticky;top:16px;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
 .scoreSideAdLabel{font-size:10px;color:#94a3b8;letter-spacing:.8px;text-transform:uppercase}
-.scoreSideAd iframe{width:160px!important;min-height:600px!important;height:calc(100vh - 120px)!important;border:0;border-radius:10px;background:transparent}
+.scoreSideAd iframe{width:160px!important;min-height:600px!important;border:0;border-radius:10px;background:transparent}
+.scoreAdBar{margin:10px 20px 0;padding:8px;background:#0b1220;border:1px solid rgba(255,255,255,0.1);border-radius:12px;display:flex;justify-content:center;align-items:center;overflow:hidden}
+.scoreAdBottom{margin:0 20px 20px}
 @media(max-width:1240px){.scoreSideAd{display:none}}
 
 @media(max-width:768px){
@@ -277,7 +267,7 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
     <button data-go="newsSection">News</button>
   </nav>
   <div class="right">
-   <input id="search" class="search" placeholder="Search matches…">
+    <input id="search" class="search" placeholder="Search matches…">
     <span class="pill" id="totalLiveViewersPill" title="Total Live Viewers"><i class="fa-solid fa-eye"></i> <span id="totalLiveViewersCount">15.2K</span></span>
     <a class="tgBtn" href="https://t.me/arenasportss" target="_blank" rel="noopener noreferrer" title="Join Arena Sports on Telegram" aria-label="Join Arena Sports on Telegram">
       <i class="fa-brands fa-telegram"></i>
@@ -552,13 +542,13 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 <div class="scoreModal" id="scoreModal" onclick="if(event.target.id==='scoreModal')closeScoreboard()">
   <div class="scoreModalWrap">
     <aside class="scoreSideAd" onclick="event.stopPropagation()">
-  <div class="scoreSideAdSticky">
-    <span class="scoreSideAdLabel">Sponsor</span>
-    <div id="score-ad-left"></div>
-  </div>
-</aside>
+      <div class="scoreSideAdSticky">
+        <span class="scoreSideAdLabel">Sponsor</span>
+        <div id="score-ad-left"></div>
+      </div>
+    </aside>
 
-<div class="scoreBox" style="flex:1;margin:0;min-width:0" onclick="event.stopPropagation()">
+    <div class="scoreBox" style="flex:1;margin:0;min-width:0" onclick="event.stopPropagation()">
       <div class="scoreHead">
         <div>
           <h2 id="scoreTitle" style="margin:0">Match Centre</h2>
@@ -587,11 +577,11 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
     </div>
 
     <aside class="scoreSideAd" onclick="event.stopPropagation()">
-  <div class="scoreSideAdSticky">
-    <span class="scoreSideAdLabel">Sponsor</span>
-    <div id="score-ad-right"></div>
-  </div>
-</aside>
+      <div class="scoreSideAdSticky">
+        <span class="scoreSideAdLabel">Sponsor</span>
+        <div id="score-ad-right"></div>
+      </div>
+    </aside>
   </div>
 </div>
 
@@ -618,9 +608,7 @@ const arenaSideReopenTimers = { left: null, right: null };
 let arenaSmartlinkIndex = 0;
 let arenaLastPopAt = 0;
 
-function normalizeSide(side) {
-  return side === 'right' ? 'right' : 'left';
-}
+function normalizeSide(side) { return side === 'right' ? 'right' : 'left'; }
 
 function mountArenaAdSlots() {
   ARENA_AD_BANNERS.forEach(cfg => {
@@ -632,8 +620,7 @@ function mountArenaAdSlots() {
     iframe.width = String(cfg.width);
     iframe.height = String(cfg.height);
     iframe.scrolling = 'no';
-    iframe.sandbox = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';
-    iframe.srcdoc = `<!doctype html><html><body style="margin:0;padding:0;background:transparent;overflow:hidden;"><script>atOptions={'key':'${cfg.key}','format':'iframe','height':${cfg.height},'width':${cfg.width},'params':{}};<\/script><script data-cfasync="false" src="${cfg.src}"><\/script></body></html>`;
+    iframe.srcdoc = `<!doctype html><html><body style="margin:0;padding:0;background:transparent;overflow:hidden;"><script>window.atOptions={'key':'${cfg.key}','format':'iframe','height':${cfg.height},'width':${cfg.width},'params':{}};<\/script><script data-cfasync="false" src="${cfg.src}"><\/script></body></html>`;
     host.appendChild(iframe);
   });
 
@@ -657,13 +644,10 @@ function getSideAdsHideUntil(side) {
   const s = normalizeSide(side);
   try { return Number(localStorage.getItem(SIDE_AD_STORAGE_PREFIX + s) || 0) || 0; } catch (_) { return 0; }
 }
-
 function setSideHiddenState(side, hidden) {
-  const s = normalizeSide(side);
-  const el = document.querySelector(`.arenaSideAds[data-side="${s}"]`);
+  const el = document.querySelector(`.arenaSideAds[data-side="${normalizeSide(side)}"]`);
   if (el) el.classList.toggle('side-hidden', hidden);
 }
-
 function remountSideBannerSlots(side) {
   const s = normalizeSide(side);
   (SIDE_AD_SLOTS[s] || []).forEach(slotId => {
@@ -674,16 +658,11 @@ function remountSideBannerSlots(side) {
   });
   mountArenaAdSlots();
 }
-
 function scheduleSideAdsReopen(side) {
   const s = normalizeSide(side);
   if (arenaSideReopenTimers[s]) clearTimeout(arenaSideReopenTimers[s]);
   const remaining = getSideAdsHideUntil(s) - Date.now();
-  if (remaining <= 0) {
-    setSideHiddenState(s, false);
-    remountSideBannerSlots(s);
-    return;
-  }
+  if (remaining <= 0) { setSideHiddenState(s, false); remountSideBannerSlots(s); return; }
   setSideHiddenState(s, true);
   arenaSideReopenTimers[s] = setTimeout(() => {
     try { localStorage.removeItem(SIDE_AD_STORAGE_PREFIX + s); } catch (_) {}
@@ -691,7 +670,6 @@ function scheduleSideAdsReopen(side) {
     remountSideBannerSlots(s);
   }, remaining);
 }
-
 function triggerArenaNewTabAd(ev, forceOpen = false) {
   const target = ev?.target;
   if (!forceOpen && (!target || target.closest('a.tgBtn, input, select, #player-controls, .close, .backBtn, .adCloseBtn'))) return;
@@ -700,32 +678,16 @@ function triggerArenaNewTabAd(ev, forceOpen = false) {
   arenaLastPopAt = now;
   const url = ARENA_AD_SMARTLINKS[arenaSmartlinkIndex % ARENA_AD_SMARTLINKS.length];
   arenaSmartlinkIndex++;
-  try {
-    const win = window.open(url, '_blank', 'noopener,noreferrer');
-    if (win && !forceOpen) { win.blur(); window.focus(); }
-  } catch (_) {}
+  try { const win = window.open(url, '_blank', 'noopener,noreferrer'); if (win && !forceOpen) { win.blur(); window.focus(); } } catch (_) {}
 }
-
 function closeSideAdsAndTrigger(ev, side = 'left') {
   const s = normalizeSide(side);
-  if (ev) {
-    ev.preventDefault();
-    ev.stopPropagation();
-  }
-  const until = Date.now() + SIDE_AD_HIDE_MS;
-  try { localStorage.setItem(SIDE_AD_STORAGE_PREFIX + s, String(until)); } catch (_) {}
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  try { localStorage.setItem(SIDE_AD_STORAGE_PREFIX + s, String(Date.now() + SIDE_AD_HIDE_MS)); } catch (_) {}
   arenaLastPopAt = 0;
   triggerArenaNewTabAd(ev, true);
   scheduleSideAdsReopen(s);
 }
-
-document.addEventListener('click', ev => triggerArenaNewTabAd(ev, false), true);
-window.addEventListener('DOMContentLoaded', () => {
-  mountArenaAdSlots();
-  scheduleSideAdsReopen('left');
-  scheduleSideAdsReopen('right');
-});
-
 
 const SCOREBOARD_AD_SLOTS = [
   { slotId: 'score-ad-left',   key: '97d1d4ff59b7718f3c7939332e6c5c59', width: 160, height: 600, src: 'https://czernik.org/22/97d1d4ff59b7718f3c7939332e6c5c59' },
@@ -739,31 +701,40 @@ function mountScoreboardAdSlots() {
     const host = document.getElementById(cfg.slotId);
     if (!host) return;
     host.innerHTML = '';
-
     const iframe = document.createElement('iframe');
     iframe.className = 'adSlotFrame';
     iframe.width = String(cfg.width);
     iframe.height = String(cfg.height);
     iframe.scrolling = 'no';
-    iframe.style.border = '0';
-    iframe.style.background = 'transparent';
+    iframe.style.cssText = `width:${cfg.width}px;height:${cfg.height}px;border:0;background:transparent;display:block;`;
     host.appendChild(iframe);
-
-    const htmlDoc = `<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body style="margin:0;padding:0;background:transparent;overflow:hidden;"><script>window.atOptions={'key':'${cfg.key}','format':'iframe','height':${cfg.height},'width':${cfg.width},'params':{}};<\/script><script data-cfasync="false" src="${cfg.src}"><\/script></body></html>`;
+    const htmlDoc = `<!doctype html><html><body style="margin:0;padding:0;background:transparent;overflow:hidden;"><script>window.atOptions={'key':'${cfg.key}','format':'iframe','height':${cfg.height},'width':${cfg.width},'params':{}};<\/script><script data-cfasync="false" src="${cfg.src}"><\/script></body></html>`;
     try {
       const doc = iframe.contentWindow?.document;
-      if (doc) {
-        doc.open();
-        doc.write(htmlDoc);
-        doc.close();
-        return;
-      }
+      if (doc) { doc.open(); doc.write(htmlDoc); doc.close(); return; }
     } catch (_) {}
     iframe.srcdoc = htmlDoc;
   });
 }
 
+function clearScoreboardAdSlots() {
+  SCOREBOARD_AD_SLOTS.forEach(cfg => {
+    const host = document.getElementById(cfg.slotId);
+    if (host) host.innerHTML = '';
+  });
+}
+
+document.addEventListener('click', ev => triggerArenaNewTabAd(ev, false), true);
+window.addEventListener('DOMContentLoaded', () => {
+  mountArenaAdSlots();
+  scheduleSideAdsReopen('left');
+  scheduleSideAdsReopen('right');
+});
+mountArenaAdSlots();
+scheduleSideAdsReopen('left');
+scheduleSideAdsReopen('right');
 </script>
+
 <script>
 const WORKER = 'https://arenasports.vsdevelopers789.workers.dev';
 const FAV_STORAGE_KEY = 'arena_iptv_favs_v1';
@@ -2245,6 +2216,7 @@ async function openScoreboard(m) {
     if (Array.isArray(cachedSc.starNames) && cachedSc.starNames.length) scoreStarNames = cachedSc.starNames;
   }
   renderScorecard();
+  if (typeof mountScoreboardAdSlots === 'function') mountScoreboardAdSlots();
 
   if (m.cricbuzzMatchId || m.espnMatchId) {
     await loadScorecard(mySeq);
@@ -3675,6 +3647,7 @@ function closeScoreboard() {
   scoreSessionSeq++;
   commRequestSeq++;
   $('scoreModal').classList.remove('show');
+  if (typeof clearScoreboardAdSlots === 'function') clearScoreboardAdSlots();
   if (scorePollTimer) clearInterval(scorePollTimer);
   const m = scoreCurrentMatch;
   scoreCurrentMatch = null;
