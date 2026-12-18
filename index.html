@@ -24,10 +24,12 @@ button{cursor:pointer}
 .nav{display:flex;gap:16px;align-items:center}
 .nav button{background:none;border:0;color:#94a3b8;font-weight:700;font-size:14px;padding:8px 12px;border-radius:10px;transition:.2s}
 .nav button.active,.nav button:hover{color:#fff;background:rgba(255,255,255,0.08)}
-.right{margin-left:auto;display:flex;gap:12px;align-items:center}
+.right{margin-left:auto;display:flex;gap:10px;align-items:center}
 .search{background:#111928;border:1px solid rgba(255,255,255,0.15);color:white;border-radius:24px;padding:9px 16px;width:210px;outline:none}
 .search:focus{border-color:var(--cyan)}
-.pill{border:1px solid rgba(239,68,68,0.3);border-radius:20px;padding:6px 14px;background:rgba(239,68,68,0.15);color:#fca5a5;font-weight:800;font-size:12px}
+.pill{border:1px solid rgba(239,68,68,0.3);border-radius:20px;padding:6px 14px;background:rgba(239,68,68,0.15);color:#fca5a5;font-weight:800;font-size:12px;white-space:nowrap}
+.tgBtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:rgba(34,211,238,0.14);border:1px solid rgba(34,211,238,0.38);color:#38bdf8;text-decoration:none;font-size:15px;flex-shrink:0;transition:.2s}
+.tgBtn:hover{background:#229ED9;border-color:#229ED9;color:#fff;transform:translateY(-1px)}
 
 .heroCarouselWrap{width:92%;margin:20px auto 30px;position:relative;border-radius:24px;overflow:hidden;background:#0d1322;border:1px solid var(--card-border)}
 .heroCarousel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
@@ -233,6 +235,7 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 
 @media(max-width:768px){
   .top{height:62px;padding:0 4%;gap:10px}.nav{display:none}.search{width:130px;font-size:13px}
+  .tgBtn{width:30px;height:30px;font-size:14px}
   .heroCarouselWrap{margin-top:12px;border-radius:18px}.heroSlide{min-height:340px;padding:24px 5%}.heroTitle{font-size:24px}
   .match{flex-basis:300px}.newsCard{flex-basis:270px}.scoreSummary{grid-template-columns:1fr}.modal{padding:6px}.modalBox{margin:10px auto 40px;border-radius:14px}
   .scrollNavBtn{width:34px;height:34px;font-size:16px}.scrollNavBtn.left{left:-8px}.scrollNavBtn.right{right:-8px}
@@ -259,6 +262,9 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
   <div class="right">
    <input id="search" class="search" placeholder="Search matches…">
     <span class="pill" id="totalLiveViewersPill" title="Total Live Viewers"><i class="fa-solid fa-eye"></i> <span id="totalLiveViewersCount">15.2K</span></span>
+    <a class="tgBtn" href="https://t.me/arenasportss" target="_blank" rel="noopener noreferrer" title="Join Arena Sports on Telegram" aria-label="Join Arena Sports on Telegram">
+      <i class="fa-brands fa-telegram"></i>
+    </a>
     <button class="viewBadgeBtn" id="deviceViewToggleBtn" onclick="toggleOppositeDeviceView()" title="Switch View"></button>
   </div>
 </header>
