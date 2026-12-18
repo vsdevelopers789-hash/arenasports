@@ -56,7 +56,6 @@ button{cursor:pointer}
   color:#e2e8f0;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:12px
 }
 
-/* Forced Mobile View even on Desktop / Mobile Desktop-mode */
 body.force-mobile-view .top{height:62px;padding:0 4%;gap:10px}
 body.force-mobile-view .nav{display:none!important}
 body.force-mobile-view .search{width:130px;font-size:13px}
@@ -64,12 +63,10 @@ body.force-mobile-view .match{flex-basis:300px}
 body.force-mobile-view .scoreSummary{grid-template-columns:1fr}
 body.force-mobile-view .mobileNav{display:flex!important;position:fixed;bottom:0;left:0;right:0;background:#080b14fa;backdrop-filter:blur(15px);border-top:1px solid rgba(255,255,255,0.1);z-index:50;justify-content:space-around;padding:10px 4px}
 
-/* Forced Desktop View even on Mobile / Mobile Desktop-mode */
 body.force-desktop-view .nav{display:flex!important}
 body.force-desktop-view .mobileNav{display:none!important}
 body.force-desktop-view .search{width:210px}
 body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1fr))}
-
 
 .section{width:92%;margin:30px auto}
 .sectionHead{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;gap:12px;flex-wrap:wrap}
@@ -114,7 +111,7 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 .filter{border:1px solid rgba(255,255,255,0.15);background:#101726;color:#94a3b8;border-radius:20px;padding:8px 16px;font-size:13px;font-weight:700}
 .filter.active{background:var(--accent);color:white;border-color:transparent}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
-.tile{background:linear-gradient(150deg,#141e33,#0e1524);border:1px solid var(--card-border);border-radius:16px;padding:18px;cursor:pointer;transition:.2s}
+.tile{position:relative;background:linear-gradient(150deg,#141e33,#0e1524);border:1px solid var(--card-border);border-radius:16px;padding:18px;cursor:pointer;transition:.2s}
 .tileIcon{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:var(--accent);font-size:26px;margin-bottom:12px}
 
 .channelRow{display:flex;gap:12px;align-items:center;padding:12px 14px;background:#111928;border:1px solid rgba(255,255,255,0.08);border-radius:14px;cursor:pointer}
@@ -263,7 +260,6 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
    <input id="search" class="search" placeholder="Search matches…">
     <span class="pill" id="totalLiveViewersPill" title="Total Live Viewers"><i class="fa-solid fa-eye"></i> <span id="totalLiveViewersCount">15.2K</span></span>
     <button class="viewBadgeBtn" id="deviceViewToggleBtn" onclick="toggleOppositeDeviceView()" title="Switch View"></button>
-	
   </div>
 </header>
 
@@ -364,21 +360,25 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
     </div>
     <div class="grid">
       <div class="tile" onclick="openPlaylist('sonystar')">
+        <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_sonystar">0</span></span>
         <div class="tileIcon">🏆</div>
         <h3>SONY & STAR SPORTS ALL CHANNELS</h3>
         <p>Sony Sports & Star Sports HD/SD/Regional Lineup</p>
       </div>
       <div class="tile" onclick="openPlaylist('sony')">
+        <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_sony">0</span></span>
         <div class="tileIcon">📡</div>
         <h3>Sony Channels</h3>
         <p>Full Sony Sports & Entertainment Lineup</p>
       </div>
       <div class="tile" onclick="openPlaylist('iptv')">
+        <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_iptv">0</span></span>
         <div class="tileIcon">🌐</div>
         <h3>IPTV All Channels</h3>
         <p>All Channels, Favourites & Language Categories</p>
       </div>
       <div class="tile" onclick="playIndividual()">
+        <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_veto_intv">0</span></span>
         <div class="tileIcon">▶</div>
         <h3>Veto Intv</h3>
         <p>Direct High-Definition HLS Stream</p>
@@ -1602,44 +1602,6 @@ async function loadSources() {
   const okCount = results.filter(x => x.status === 'fulfilled').length;
   $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
 }
-// function buildStreamPlayConfig(streamObj) {
- // const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
-  //const type = String(streamObj?.type || '').toLowerCase();
-  //const apiKey = String(streamObj?.api || '').trim();
-
-  // Extract base URL and any inline |param=value parts
-  //const parts = rawLink.split('|');
-  //const baseUrl = parts[0].trim();
-  //const extraParams = new URLSearchParams();
-
-  //for (let i = 1; i < parts.length; i++) {
-    //const seg = parts[i].trim();
-    //const eq = seg.indexOf('=');
-    //if (eq > 0) {
-      //extraParams.set(seg.slice(0, eq).trim(), seg.slice(eq + 1).trim());
-    //}
-  //}
-
-  // If JSON item has ClearKey in `api` ("kid:key"), attach drmScheme & drmLicense
-  //if (apiKey && /^[0-9a-fA-F-]{16,}:[0-9a-fA-F-]{16,}$/.test(apiKey)) {
-    //if (!extraParams.get('drmScheme')) extraParams.set('drmScheme', 'clearkey');
-    //if (!extraParams.get('drmLicense')) extraParams.set('drmLicense', apiKey);
-  //}
-
-  //const suffix = extraParams.toString() ? `|${extraParams.toString()}` : '';
-  //const formattedUrl = `${baseUrl}${suffix}`;
-  //const isDirectFriendlyHost = /fancode\.com|tapmad\.com/i.test(baseUrl) && !extraParams.get('cookie');
-
-  //const proxyUrl = `${WORKER}/api/proxy?url=${encodeURIComponent(baseUrl)}`;
-
-  //return {
-    //type: type || (/\.mpd/i.test(baseUrl) ? 'mpd' : 'm3u8'),
-    //formattedUrl,
-    //directUrl: formattedUrl,
-    //proxyUrl,
-    //preferDirect: isDirectFriendlyHost
-  //};
-//}
 
 function parsePipeStreamParams(streamObj) {
   const rawLink = String(streamObj?.link || streamObj?.url || '').trim();
@@ -1918,6 +1880,7 @@ function renderAll() {
   $('othersRail').innerHTML = othersOnly.length ? othersOnly.map(matchCard).join('') : '<div class="notice">No other sport fixtures found.</div>';
 
   bindRailScrollListeners();
+  refreshArenaViewerCounts();
 }
 
 function ensureMatchHasCricketScoreLink(m) {
@@ -1973,12 +1936,10 @@ function openMatchById(id, preferredChannelSlug = '') {
   );
 }
 
-
 function applyBackgroundMatchesUpdate(nextSortedMatches) {
   const prevSig = getMatchesSnapshotSig(matches);
   const nextSig = getMatchesSnapshotSig(nextSortedMatches);
 
-  // If data is identical, keep current state & DOM completely untouched
   if (prevSig && prevSig === nextSig) {
     return;
   }
@@ -2002,7 +1963,6 @@ function applyBackgroundMatchesUpdate(nextSortedMatches) {
     }
   }
 }
-
 
 let scoreSessionSeq = 0;
 let commRequestSeq = 0;
@@ -2148,7 +2108,6 @@ function tryNextAvailableStream(reasonText = 'Stream failed', delayMs = STREAM_F
     const vid = $('main-video');
     const ifr = $('main-iframe');
 
-    // If current stream recovered and is actively playing, cancel failover
     if (vid && !vid.paused && !vid.ended && vid.readyState >= 3 && stillUrl === activeUrl) {
       return;
     }
@@ -2166,6 +2125,7 @@ function tryNextAvailableStream(reasonText = 'Stream failed', delayMs = STREAM_F
 
   return true;
 }
+
 function openPlayerModal(title, sub, streams, autoStartFirst = true, baseRouteSlug = '', preferredChannelSlug = '') {
   $('playerTitle').textContent = title;
   $('playerSub').textContent = sub;
@@ -2522,7 +2482,6 @@ function pickClosestHlsLevelIndex(levels, targetHeight) {
 }
 
 function applyAdaptiveQualityRange(minH = 144, maxH = 720) {
-  // Automatic quality is always source/network adaptive; never override a user's manual selection.
   if (manualQualityOverride) return;
   const currentShaka = window.activeShakaInstance, currentHls = window.activeHlsInstance;
   if (currentShaka && typeof currentShaka.configure === 'function') {
@@ -2541,7 +2500,6 @@ function applyAdaptiveQualityRange(minH = 144, maxH = 720) {
       currentHls.autoLevelCapping = Math.max(...allowed);
       currentHls.currentLevel = -1;
     } else {
-      // If the source has no rendition in the requested range, choose its lowest available level.
       const lowest = currentHls.levels.reduce((best, lvl, idx, arr) =>
         (lvl.height || Infinity) < (arr[best].height || Infinity) ? idx : best, 0);
       currentHls.autoLevelCapping = lowest;
@@ -2552,13 +2510,13 @@ function applyAdaptiveQualityRange(minH = 144, maxH = 720) {
 
 function getPlayerBandwidthEstimate() {
   const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
-  const downlink = Number(connection?.downlink || 0); // Mbps, when browser exposes it
+  const downlink = Number(connection?.downlink || 0);
   if (downlink > 0) return Math.max(180000, Math.min(5000000, Math.round(downlink * 1000000 * 0.55)));
   const type = String(connection?.effectiveType || '').toLowerCase();
   if (type === 'slow-2g' || type === '2g') return 180000;
   if (type === '3g') return 450000;
   if (type === '4g') return 1200000;
-  return 500000; // conservative first estimate; ABR adapts from actual segment downloads
+  return 500000;
 }
 
 function applyCustomPlayerQuality(targetHeight) {
@@ -2687,7 +2645,6 @@ async function awaitableShakaDestroy() {
   if (window.activeShakaInstance) { try { await window.activeShakaInstance.destroy(); } catch (_) {} window.activeShakaInstance = null; }
 }
 
-
 async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHeaders = {}, isSony = false) {
   const vContainer = $('v-container'), pControls = $('player-controls'), loader = $('player-loading-overlay');
   if (!vContainer) return;
@@ -2780,7 +2737,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     if (loader) loader.style.display = 'none';
     const playBtn = $('p-play-btn'); if (playBtn) playBtn.className = "fa-solid fa-pause";
     if (!manualQualityOverride) applyAdaptiveQualityRange(144, 720);
-    video.play().catch(() => { /* Autoplay may require a user gesture; keep the player controls available. */ });
+    video.play().catch(() => {});
   };
 
   const tryStartWhenBuffered = () => {
@@ -2831,7 +2788,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     }
   });
 
-  // Recovery is staged and rate-limited: avoid repeatedly resetting a stream while it is recovering.
   let lastRecoveryAt = 0, recoveryStage = 0, lastLiveCatchupAt = 0;
   const recoverStreamEngine = (deep = false) => {
     if (video.paused || video.ended || document.hidden) return;
@@ -2841,7 +2797,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     lastRecoveryAt = now;
     recoveryStage = Math.min(3, recoveryStage + 1);
 
-    // In Auto mode, move to a conservative rendition before attempting engine recovery.
     if (!manualQualityOverride) {
       const cap = recoveryStage >= 2 ? 240 : 360;
       applyAdaptiveQualityRange(144, cap);
@@ -2850,7 +2805,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     const hls = window.activeHlsInstance;
     if (hls) {
       try {
-        // Keep the current source; restart segment loading rather than destroying/re-attaching HLS.
         if (typeof hls.startLoad === 'function') hls.startLoad(-1);
         if (deep && video.error && typeof hls.recoverMediaError === 'function') hls.recoverMediaError();
         if (!manualQualityOverride && Array.isArray(hls.levels) && hls.levels.length) {
@@ -2862,9 +2816,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       } catch (_) { try { hls.startLoad(); } catch (_) {} }
     }
 
-    // HLS live streams can drift far behind the live edge after a long stall.
-    // Catch up only after a deep recovery, only for a real live seekable range,
-    // and never more than once per 30 seconds.
     if (hls && deep && now - lastLiveCatchupAt > 30000) {
       try {
         const ranges = video.seekable;
@@ -2889,7 +2840,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         });
         if (typeof shakaPlayer.retryStreaming === 'function') shakaPlayer.retryStreaming();
       } catch (_) {}
-      // Only catch up a live stream after a prolonged freeze and never more than once per 30s.
       if (deep && now - lastLiveCatchupAt > 30000 && typeof shakaPlayer.isLive === 'function' && shakaPlayer.isLive() && typeof shakaPlayer.seekRange === 'function') {
         try {
           const range = shakaPlayer.seekRange();
@@ -2904,7 +2854,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   };
 
   const nudgePlaybackSmoothly = () => {
-    // Do not interfere when the browser still has a usable buffer.
     if (getBufferedAhead() < 1.25) recoverStreamEngine(false);
   };
   video.addEventListener('waiting', nudgePlaybackSmoothly);
@@ -2919,10 +2868,8 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     if (!isAdvancing) {
       stuckTicks++;
       stableTicks = 0;
-      // Do not lower quality just because a live stream is temporarily waiting with buffer available.
       if (stuckTicks >= 2 && bufferAhead < 2.5 && !manualQualityOverride) applyAdaptiveQualityRange(144, 240);
       if (stuckTicks >= 3 && bufferAhead < 1.25) recoverStreamEngine(stuckTicks >= 8);
-      // Keep an established source alive; fail over only if playback never began.
       if (stuckTicks >= 30 && !hasStartedPlayingOnce && video.readyState < 2) {
         clearInterval(stallWatchTimer);
         tryNextAvailableStream('Stream frozen before playback', STREAM_FAILOVER_DELAY_MS);
@@ -2931,11 +2878,8 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       stuckTicks = 0;
       stableTicks++;
       if (stableTicks >= 4) recoveryStage = 0;
-      // Prevent a stall before it happens: lower the ceiling while the buffer drains,
-      // even if the playhead is still moving. Manual quality remains untouched.
       if (!manualQualityOverride && bufferAhead < 1.8) applyAdaptiveQualityRange(144, 240);
       else if (!manualQualityOverride && bufferAhead < 3.5) applyAdaptiveQualityRange(144, 360);
-      // Increase quality gradually only after both playback and buffer remain healthy.
       if (bufferAhead >= 8 && stableTicks === 8 && !manualQualityOverride) applyAdaptiveQualityRange(144, 360);
       if (bufferAhead >= 13 && stableTicks === 16 && !manualQualityOverride) applyAdaptiveQualityRange(144, 480);
       if (bufferAhead >= 18 && stableTicks === 28 && !manualQualityOverride) applyAdaptiveQualityRange(144, 720);
@@ -2993,7 +2937,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       });
 
       const config = {
-        abr: { enabled: true, defaultBandwidthEstimate: Math.min(getPlayerBandwidthEstimate(), 650000), switchInterval: 3, },
+        abr: { enabled: true, defaultBandwidthEstimate: Math.min(getPlayerBandwidthEstimate(), 650000), switchInterval: 3 },
         streaming: {
           bufferingGoal: 30,
           rebufferingGoal: 6,
@@ -3031,7 +2975,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
         await player.load(proxy(cleanUrl));
       }
       tryStartWhenBuffered();
-      video.play().catch(() => { /* Autoplay may require a user gesture; keep the player controls available. */ });
+      video.play().catch(() => {});
     } catch (err) {
       clearTimeout(warmupTimer);
       if (!tryNextAvailableStream('DASH load failed', STREAM_FAILOVER_DELAY_MS)) {
@@ -3125,7 +3069,6 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
               attachHls(fallbackHlsUrl);
               return;
             }
-            // Once playing has started, do NOT switch servers mid-stream; just retry loading
             try { hlsInst.startLoad(); } catch (_) {}
             if (!hasStartedPlayingOnce && networkRecoveries >= 3) {
               tryNextAvailableStream('HLS network slow/unavailable', STREAM_FAILOVER_DELAY_MS);
@@ -3161,6 +3104,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     switchToIframe(cleanUrl, streamTitle);
   });
 }
+
 async function stopVideoEngineOnly() {
   clearTimeout(fallbackTimer); clearTimeout(warmupTimer); clearInterval(stallWatchTimer);
   const vContainer = $('v-container'), video = $('main-video');
@@ -3255,6 +3199,11 @@ const SONY_STAR_URLS = [
   'https://sonujson-v7.pages.dev/Data/sports.json'
 ];
 
+function extractJioToken(cookieStr) {
+  const c = String(cookieStr || '').trim();
+  if (!c) return '';
+  return c.startsWith('__hdnea__=') ? c.slice(10) : c;
+}
 function appendCookieToMpdUrl(rawUrl, cookieStr) {
   const u = String(rawUrl || '').trim();
   const c = String(cookieStr || '').trim();
@@ -3276,12 +3225,6 @@ function appendCookieToMpdUrl(rawUrl, cookieStr) {
     const sep = u.includes('?') ? '&' : '?';
     return `${u}${sep}${encodeURIComponent(c)}`;
   }
-}
-
-function extractJioToken(cookieStr) {
-  const c = String(cookieStr || '').trim();
-  if (!c) return '';
-  return c.startsWith('__hdnea__=') ? c.slice(10) : c;
 }
 
 function appendJioTokenToUri(uri, token) {
@@ -3414,6 +3357,7 @@ async function openPlaylist(which, autoPlayChannelSlug = '') {
     $('channelGrid').innerHTML = `<div class="notice">Failed to load channels: ${esc(e.message)}</div>`;
   }
 }
+
 function renderChannels() {
   const term = $('channelSearch').value.toLowerCase();
   if (activeChannelProvider === 'iptv') {
@@ -3465,6 +3409,8 @@ function playChannelDirect(name, rawUrl, type) {
   activeMatchObj = null;
   const provSlug = activeChannelProvider || 'tv';
   const chSlug = slugify(channelName);
+  const tvTileId = provSlug === 'sonystar' ? 'tv_sonystar' : (provSlug === 'sony' ? 'tv_sony' : 'tv_iptv');
+  startArenaViewerSession({ id: tvTileId, status: 'live', sport: 'tv' });
   updatePageUrl(provSlug, channelName, chSlug);
   $('playerTopScoreBtn')?.classList.add('hidden');
   openPlayerModal(channelName, provSlug.toUpperCase() + ' • Live', [{ name: channelName, url: streamUrl, rawUrl: streamUrl, type: type || 'hls', isSony }], true, provSlug, chSlug);
@@ -3473,11 +3419,11 @@ function playChannelDirect(name, rawUrl, type) {
 function playIndividual() {
   activeMatchObj = null;
   const indSlug = slugify(individual.name);
+  startArenaViewerSession({ id: 'tv_veto_intv', status: 'live', sport: 'tv' });
   updatePageUrl(indSlug, individual.name, 'veto_intv_direct_hd');
   $('playerTopScoreBtn')?.classList.add('hidden');
   openPlayerModal(individual.name, 'Veto Intv • Live Stream', [{ name: 'Veto Intv Direct HD', url: individual.url, rawUrl: individual.url, type: 'hls', isSony: false }], true, indSlug, 'veto_intv_direct_hd');
 }
-
 
 function openScoreboardById(id) {
   let m = matches.find(x => x.id === id);
@@ -3660,7 +3606,6 @@ function isNameInStarList(playerName, starList) {
     return s === pn || pn.includes(s) || s.includes(pn) || (pLast && pLast.length >= 4 && s.endsWith(pLast));
   });
 }
-
 function resolveAndSortCreaseBatters(battersList, commRows, starList = []) {
   if (!battersList || !battersList.length) return [];
 
@@ -3702,44 +3647,25 @@ function resolveAndSortCreaseBatters(battersList, commRows, starList = []) {
   return copy.sort((a, b) => (b.onStrike ? 1 : 0) - (a.onStrike ? 1 : 0));
 }
 
-function isActiveCreaseBatterEntry(b) {
-  if (!b || typeof b !== 'object') return false;
-  const outDesc = String(b.outDesc || b.dismissal || '').trim().toLowerCase();
-  if (outDesc && !/not\s*out|batting/i.test(outDesc)) return false;
-  if (/\b(c\s+&|c\s+[a-z]|b\s+[a-z]|lbw|run\s*out|stumped|retired)\b/i.test(outDesc)) return false;
-  return true;
-}
-
-function findPlayerMatchInList(targetName, list, nameGetter) {
-  const t = String(targetName || '').replace(/\*+$/, '').trim().toLowerCase();
-  if (!t || !Array.isArray(list)) return -1;
-  const tTokens = t.split(/\s+/).filter(Boolean);
-  const tLast = tTokens[tTokens.length - 1] || '';
-
-  // 1. Exact match
-  let idx = list.findIndex(item => String(nameGetter(item) || '').replace(/\*+$/, '').trim().toLowerCase() === t);
-  if (idx !== -1) return idx;
-
-  // 2. Last-name / full token match
-  if (tLast.length >= 3) {
-    idx = list.findIndex(item => {
-      const n = String(nameGetter(item) || '').replace(/\*+$/, '').trim().toLowerCase();
-      const nTokens = n.split(/\s+/).filter(Boolean);
-      return n.includes(t) || t.includes(n) || nTokens[nTokens.length - 1] === tLast;
-    });
+function getLatestCreaseFromCommentary(commRows) {
+  if (!Array.isArray(commRows) || !commRows.length) return { bowler: '', striker: '' };
+  for (const row of commRows) {
+    const txt = formatCricbuzzCommText(row.commText || row.commentary || row.text || '', row.commentaryFormats);
+    const parsed = parseBallByBallLine(txt);
+    if (parsed.bowler && parsed.batter) {
+      return { bowler: parsed.bowler, striker: parsed.batter };
+    }
   }
-  return idx;
+  return { bowler: '', striker: '' };
 }
 
 function getExactStrikerName(cards, mini, commPool) {
-  // 1. Latest commentary ball ("Bowler to Batter")
   if (!isEspnFlag && Array.isArray(commPool) && commPool.length) {
     const cInfo = getLatestCreaseFromCommentary(commPool);
     if (cInfo?.striker && isLikelyRealPlayerName(cInfo.striker)) {
       return String(cInfo.striker).replace(/\*+$/, '').trim();
     }
   }
-  // 2. Scorecard batter marked with '*'
   if (Array.isArray(cards) && cards.length) {
     const latestInn = cards[cards.length - 1];
     const batObj = latestInn.batTeamDetails || latestInn.battingTeamDetails || {};
@@ -3753,7 +3679,6 @@ function getExactStrikerName(cards, mini, commPool) {
       if (isLikelyRealPlayerName(clean)) return clean;
     }
   }
-  // 3. Mini striker
   if (mini?.batsmanStriker?.batName && isLikelyRealPlayerName(mini.batsmanStriker.batName)) {
     return String(mini.batsmanStriker.batName).replace(/\*+$/, '').trim();
   }
@@ -3765,7 +3690,6 @@ function getExactActiveBowler(cards, mini, commPool) {
   const bowlObj = latestInn?.bowlTeamDetails || latestInn?.bowlingTeamDetails || {};
   const allBowls = Object.values(bowlObj.bowlersData || latestInn?.bowlersData || {});
 
-  // Check if latest commentary indicates a fresh over with no bowler assigned yet
   const latestRowText = Array.isArray(commPool) && commPool.length
     ? String(commPool[0]?.commText || commPool[0]?.text || commPool[0] || '').trim()
     : '';
@@ -3773,7 +3697,6 @@ function getExactActiveBowler(cards, mini, commPool) {
     ? getLatestCreaseFromCommentary(commPool).bowler
     : '';
 
-  // 1. Exact bowler from latest commentary if available
   if (hasExplicitCommBowler && isLikelyRealPlayerName(hasExplicitCommBowler)) {
     const cleanCommBw = String(hasExplicitCommBowler).replace(/\*+$/, '').trim();
     const bwIdx = findPlayerMatchInList(cleanCommBw, allBowls, bw => bw.bowlName || bw.name);
@@ -3787,7 +3710,6 @@ function getExactActiveBowler(cards, mini, commPool) {
     };
   }
 
-  // 2. Scorecard bowler marked with '*'
   const starredBw = allBowls.find(bw => {
     const n = String(bw.bowlName || bw.name || '').trim();
     return n.endsWith('*') || isNameInStarList(n.replace(/\*+$/, '').trim(), scoreStarNames);
@@ -3805,13 +3727,11 @@ function getExactActiveBowler(cards, mini, commPool) {
     }
   }
 
-  // 3. Mini bowlerStriker only if matching or available without over-boundary gap
   if (mini?.bowlerStriker?.bowlName && isLikelyRealPlayerName(mini.bowlerStriker.bowlName)) {
     const cleanMiniBw = String(mini.bowlerStriker.bowlName).replace(/\*+$/, '').trim();
     const bwIdx = findPlayerMatchInList(cleanMiniBw, allBowls, bw => bw.bowlName || bw.name);
     const bwObj = bwIdx >= 0 ? allBowls[bwIdx] : null;
     const ovStr = String(bwObj?.overs ?? mini.bowlerStriker.bowlOvs ?? mini.bowlerStriker.overs ?? '');
-    // If over just completed (.6 or .0 after wicket/end of over) and no new bowler name yet, leave empty until new bowler arrives
     if (/\.6$/.test(ovStr) && !latestRowText.toLowerCase().includes(cleanMiniBw.toLowerCase())) {
       return null;
     }
@@ -3824,8 +3744,33 @@ function getExactActiveBowler(cards, mini, commPool) {
     };
   }
 
-  // Leave empty during gap until confirmed new bowler name arrives
   return null;
+}
+function isActiveCreaseBatterEntry(b) {
+  if (!b || typeof b !== 'object') return false;
+  const outDesc = String(b.outDesc || b.dismissal || '').trim().toLowerCase();
+  if (outDesc && !/not\s*out|batting/i.test(outDesc)) return false;
+  if (/\b(c\s+&|c\s+[a-z]|b\s+[a-z]|lbw|run\s*out|stumped|retired)\b/i.test(outDesc)) return false;
+  return true;
+}
+
+function findPlayerMatchInList(targetName, list, nameGetter) {
+  const t = String(targetName || '').replace(/\*+$/, '').trim().toLowerCase();
+  if (!t || !Array.isArray(list)) return -1;
+  const tTokens = t.split(/\s+/).filter(Boolean);
+  const tLast = tTokens[tTokens.length - 1] || '';
+
+  let idx = list.findIndex(item => String(nameGetter(item) || '').replace(/\*+$/, '').trim().toLowerCase() === t);
+  if (idx !== -1) return idx;
+
+  if (tLast.length >= 3) {
+    idx = list.findIndex(item => {
+      const n = String(nameGetter(item) || '').replace(/\*+$/, '').trim().toLowerCase();
+      const nTokens = n.split(/\s+/).filter(Boolean);
+      return n.includes(t) || t.includes(n) || nTokens[nTokens.length - 1] === tLast;
+    });
+  }
+  return idx;
 }
 
 var isEspnFlag = false;
@@ -3836,7 +3781,6 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
   let bowlers = [];
   const miniData = mini?.miniscore || mini?.miniScore || mini || {};
   const cleanPlayerName = value => String(value || '').replace(/\*+$/, '').trim();
-  const getBatName = b => cleanPlayerName(b?.batName || b?.name || b?.playerName || b?.fullName);
   const getBowlName = b => cleanPlayerName(b?.bowlName || b?.name || b?.playerName || b?.fullName);
   const matchKey = String(scoreCurrentMatch?.id || scoreCurrentMatch?.cricbuzzMatchId || scoreCurrentMatch?.espnMatchId || 'active-match');
   let strikerCandidate = '';
@@ -3861,7 +3805,6 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
       batters.push({ name, runs: b.batRuns ?? b.runs ?? 0, balls: b.batBalls ?? b.balls ?? 0, onStrike: false, _explicitStar: /\*+$/.test(rawName) });
     });
 
-    // Use the explicit Cricbuzz miniscore pair only when the scorecard pair is temporarily absent.
     if (!batters.length) {
       const striker = miniData?.batsmanStriker || miniData?.batsmanOnStrike || null;
       const nonStriker = miniData?.batsmanNonStriker || miniData?.batsmanOffStrike || null;
@@ -3872,8 +3815,6 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
       });
     }
 
-    // Only source-authored indicators can change the marker. Commentary and generic starNames
-    // are intentionally excluded because they can be stale or refer to a different player role.
     const starredBatter = batters.find(b => b._explicitStar);
     if (starredBatter) strikerCandidate = starredBatter.name;
     else {
@@ -3890,7 +3831,6 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
       if (n && isLikelyRealPlayerName(n)) bowlerCandidate = n;
     }
 
-    // Keep current bowling figures sourced from the scorecard/miniscore.
     const chosenBowler = bowlerCandidate ? allBowls.find(bw => findPlayerMatchInList(bowlerCandidate, [bw], getBowlName) === 0) : null;
     if (bowlerCandidate && isLikelyRealPlayerName(bowlerCandidate)) {
       const miniBowler = miniData?.bowlerStriker || miniData?.bowlerOnStrike || miniData?.currentBowler;
@@ -3921,9 +3861,6 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
     }
   }
 
-  // Stable per-match selection: a missing/partial API response must not switch the marker.
-  // If a batter is dismissed, remove that player's marker but do NOT promote the other batter
-  // until Cricbuzz/ESPN explicitly identifies the new striker.
   const saved = confirmedCreaseByMatch.get(matchKey) || { striker: '', bowler: '' };
   const activeBatterNames = batters.map(b => b.name.toLowerCase());
   const allCurrentBowlerNames = bowlers.map(b => b.name.toLowerCase());
@@ -3934,8 +3871,6 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
   if (bowlerCandidate) saved.bowler = bowlerCandidate;
   else if (saved.bowler && allCurrentBowlerNames.length && !allCurrentBowlerNames.includes(saved.bowler.toLowerCase())) saved.bowler = '';
 
-  // A previously confirmed bowler can remain visible during a short feed gap, but never
-  // substitute the last/first bowler from a list as an automatic current-bowler guess.
   if (saved.bowler && !bowlers.length) {
     const previousBowlingInn = !isEspn ? [...(Array.isArray(cards) ? cards : [])].reverse().find(x => x?.bowlTeamDetails || x?.bowlingTeamDetails) : null;
     const previousBowlingObj = previousBowlingInn?.bowlTeamDetails || previousBowlingInn?.bowlingTeamDetails || {};
@@ -3961,6 +3896,7 @@ function pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, commRows) 
 function extractLiveCreaseInfo(isEspn, cards, mini, espnInnings, espnData) {
   return pickCreaseBattersAndBowler(isEspn, cards, mini, espnInnings, scoreCommRows);
 }
+
 function syncScoreToMatchCard(m, s1, s2) {
   if (!m) return;
   const clean1 = String(s1 || '').trim();
@@ -3976,7 +3912,6 @@ function syncScoreToMatchCard(m, s1, s2) {
 }
 
 const scorecardCacheByKey = new Map();
-// Preserve the last source-confirmed crease markers across incomplete/temporary API refreshes.
 const confirmedCreaseByMatch = new Map();
 
 function buildMatchSignature(m) {
@@ -3987,217 +3922,6 @@ function buildMatchSignature(m) {
 
 function getMatchesSnapshotSig(list) {
   return (list || []).map(buildMatchSignature).join('||');
-}
-
-function renderScorecardFromAvailableData(m) {
-  if (!m) return;
-  const isEspn = m.scoreProvider === 'espn';
-  const c = isEspn ? (m.espnMatch || {}) : (m.cricbuzzMatch || {});
-  const d = scoreCardData || {};
-  const cards = isEspn ? [] : (d.scoreCard || d.scorecard || d.scoreCardData || []);
-  const espnInnings = isEspn ? parseEspnInnings(d) : [];
-
-  const phase = resolveScoreboardPhase(c, m, cards, espnInnings);
-  const isLive = phase === 'live';
-  const isUpcoming = phase === 'upcoming';
-
-  if ($('progressIndicator')) {
-    $('progressIndicator').style.display = isLive ? 'inline-flex' : 'none';
-  }
-
-  const schedLabel = formatMatchScheduleDevice(c.date || m.date, m.rawTimeText, isUpcoming);
-  const fallbackBanner = isUpcoming
-    ? (schedLabel ? `Match starts at ${schedLabel}` : 'Upcoming Match')
-    : (isLive ? 'Match in progress' : 'Match Completed');
-  const rawBanner = scoreMiniData?.status || c.status || fallbackBanner;
-  if ($('scoreResultBanner')) {
-    $('scoreResultBanner').textContent = formatStatusToDeviceLocal(rawBanner, c.date, m.date);
-  }
-
-  const badgeClass = isLive ? 'stateLive' : (isUpcoming ? 'stateUpcoming' : 'stateFinished');
-  const badgeText = isLive ? 'LIVE' : (isUpcoming ? 'UPCOMING' : 'FINISHED');
-
-  let team1Scores = [], team2Scores = [];
-
-  if (isEspn) {
-    const sumComps = d?.header?.competitions?.[0]?.competitors || [];
-    if (sumComps.length >= 2) {
-      const hComp = sumComps.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.home));
-      const aComp = sumComps.find(x => normTeam(x.team?.displayName || x.team?.name) === normTeam(m.away));
-      if (hComp?.score) team1Scores.push(hComp.score);
-      if (aComp?.score) team2Scores.push(aComp.score);
-    }
-    if (!team1Scores.length && !team2Scores.length) {
-      const sameOrder = normTeam(c.home) === normTeam(m.home);
-      const s1 = sameOrder ? c.homeScore : c.awayScore;
-      const s2 = sameOrder ? c.awayScore : c.homeScore;
-      if (s1) team1Scores.push(s1);
-      if (s2) team2Scores.push(s2);
-    }
-    if ((!team1Scores.length || !team2Scores.length) && espnInnings.length) {
-      espnInnings.forEach(inn => {
-        const scStr = inn.runs !== '' ? `${inn.runs}${inn.wickets !== '' ? '/' + inn.wickets : ''}${inn.overs !== '' ? ` (${inn.overs} ov)` : ''}` : '';
-        if (!scStr) return;
-        const innNorm = normTeam(inn.title);
-        const hNorm = normTeam(m.home);
-        const aNorm = normTeam(m.away);
-        if (hNorm && innNorm.includes(hNorm) && !team1Scores.includes(scStr)) team1Scores.push(scStr);
-        else if (aNorm && innNorm.includes(aNorm) && !team2Scores.includes(scStr)) team2Scores.push(scStr);
-      });
-    }
-  } else {
-    if (Array.isArray(cards) && cards.length) {
-      cards.forEach(inn => {
-        const bat = inn.batTeamDetails || inn.battingTeamDetails || {}, sd = inn.scoreDetails || {};
-        const teamName = bat.batTeamName || bat.teamName || sd.batTeamName || '';
-        const runs = sd.runs ?? inn.runs;
-        const wickets = sd.wickets ?? inn.wickets ?? 0;
-        const overs = sd.overs ?? inn.overs;
-        if (runs !== undefined && runs !== null) {
-          const formatted = `${runs}/${wickets}${overs !== undefined ? ` (${overs} ov)` : ''}`;
-          if (normTeam(teamName) === normTeam(m.home)) team1Scores.push(formatted);
-          else if (normTeam(teamName) === normTeam(m.away)) team2Scores.push(formatted);
-        }
-      });
-    }
-    if (!team1Scores.length && !team2Scores.length && c.score) {
-      const sameOrder = normTeam(c.home) === normTeam(m.home);
-      const t1Str = formatTeamInningsScore(c.score.team1Score);
-      const t2Str = formatTeamInningsScore(c.score.team2Score);
-      const homeS = sameOrder ? t1Str : t2Str;
-      const awayS = sameOrder ? t2Str : t1Str;
-      if (homeS) team1Scores.push(homeS);
-      if (awayS) team2Scores.push(awayS);
-    }
-  }
-
-  let team1ScoreText = team1Scores.join(' & ') || String(m.score1 || '').trim();
-  let team2ScoreText = team2Scores.join(' & ') || String(m.score2 || '').trim();
-
-  if (team1ScoreText || team2ScoreText) {
-    if (team1ScoreText && !m.score1) m.score1 = team1ScoreText;
-    if (team2ScoreText && !m.score2) m.score2 = team2ScoreText;
-    m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
-  }
-
-  const crease = isLive ? extractLiveCreaseInfo(isEspn, cards, scoreMiniData, espnInnings, d) : { battingTeam: '', batters: [], bowlers: [] };
-  let homeIsBatting = false, awayIsBatting = false;
-
-  if (isLive) {
-    if (crease.battingTeam) {
-      if (normTeam(crease.battingTeam).includes(normTeam(m.home)) || normTeam(m.home).includes(normTeam(crease.battingTeam))) homeIsBatting = true;
-      else if (normTeam(crease.battingTeam).includes(normTeam(m.away)) || normTeam(m.away).includes(normTeam(crease.battingTeam))) awayIsBatting = true;
-    }
-    if (!homeIsBatting && !awayIsBatting) {
-      if (team1ScoreText && !team2ScoreText) homeIsBatting = true;
-      else if (team2ScoreText && !team1ScoreText) awayIsBatting = true;
-      else if (team2ScoreText.includes('target')) awayIsBatting = true;
-      else if (team1ScoreText.includes('target')) homeIsBatting = true;
-    }
-  }
-
-  const t1NotYet = (isLive && !team1ScoreText);
-  const t2NotYet = (isLive && !team2ScoreText);
-  const displayScore1 = team1ScoreText || (t1NotYet ? 'Not yet started batting' : '—');
-  const displayScore2 = team2ScoreText || (t2NotYet ? 'Not yet started batting' : '—');
-
-  const t1Logo = resolveTeamOrCountryLogo(m.home, m.logo1);
-  const t2Logo = resolveTeamOrCountryLogo(m.away || 'Team 2', m.logo2);
-  const fb1 = makeFallbackBadgeSvg(m.home);
-  const fb2 = makeFallbackBadgeSvg(m.away || 'Team 2');
-
-  const battersBoxHtml = crease.batters.length ? `
-    <div class="liveMiniPlayers">
-      ${crease.batters.map(b => `
-        <div class="miniPlayerRow">
-          <span class="miniPlayerName ${b.onStrike ? 'onStrike' : ''}">${esc(b.name)}${b.onStrike ? ' 🏏' : ''}</span>
-          <span class="miniPlayerStat">${esc(b.runs)} <span>(${esc(b.balls)})</span></span>
-        </div>
-      `).join('')}
-    </div>` : '';
-
-  const bowlersBoxHtml = crease.bowlers.length ? `
-    <div class="liveMiniPlayers">
-      ${crease.bowlers.map(bw => `
-        <div class="miniPlayerRow">
-          <span class="miniPlayerName onStrike">${esc(bw.name)} ⚾</span>
-          <span class="miniPlayerStat">${bw.isCommOnly ? 'Bowling now' : `${esc(bw.overs)} ov • ${esc(bw.runs)} runs • ${esc(bw.wickets)} wkt`}</span>
-        </div>
-      `).join('')}
-    </div>` : '';
-
-  let html = `
-    <div class="scoreSummary">
-      <div class="scoreTeamCard">
-        <div class="scoreTeamTopRow">
-          <div class="scoreTeamCardMeta">
-            <strong>${esc(m.home)}</strong>
-            <b class="${t1NotYet ? 'notYetBatText' : ''}">${esc(displayScore1)}</b>
-            <span class="stateBadge ${badgeClass}">${badgeText}</span>
-          </div>
-          ${t1Logo ? `<img class="scoreTeamLogo" src="${esc(t1Logo)}" data-fb="${esc(fb1)}" alt="${esc(m.home)}" onerror="this.onerror=null;this.src=this.dataset.fb">` : ''}
-        </div>
-        ${isLive && homeIsBatting ? battersBoxHtml : ''}
-        ${isLive && awayIsBatting ? bowlersBoxHtml : ''}
-      </div>
-      <div class="scoreTeamCard">
-        <div class="scoreTeamTopRow">
-          <div class="scoreTeamCardMeta">
-            <strong>${esc(m.away || 'Team 2')}</strong>
-            <b class="${t2NotYet ? 'notYetBatText' : ''}">${esc(displayScore2)}</b>
-            <span class="stateBadge ${badgeClass}">${badgeText}</span>
-          </div>
-          ${t2Logo ? `<img class="scoreTeamLogo" src="${esc(t2Logo)}" data-fb="${esc(fb2)}" alt="${esc(m.away || 'Team 2')}" onerror="this.onerror=null;this.src=this.dataset.fb">` : ''}
-        </div>
-        ${isLive && awayIsBatting ? battersBoxHtml : ''}
-        ${isLive && homeIsBatting ? bowlersBoxHtml : ''}
-      </div>
-    </div>`;
-
-  if (isEspn) {
-    if (espnInnings.length > 0) {
-      espnInnings.forEach(inn => {
-        const scoreSuffix = inn.runs !== '' ? ` — ${esc(inn.runs)}${inn.wickets !== '' ? '/' + esc(inn.wickets) : ''}${inn.overs !== '' ? ' (' + esc(inn.overs) + ' ov)' : ''}` : '';
-        html += `
-          <section class="scoreInnings">
-            <h3>${esc(inn.title)}${scoreSuffix}</h3>
-            ${inn.bats.length ? `
-            <div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>
-              ${inn.bats.map(b => `<tr><td>${esc(b.name.replace(/\*+$/, ''))}${b.isStriker ? ' 🏏' : ''}</td><td>${esc(b.runs)}</td><td>${esc(b.balls)}</td><td>${esc(b.fours)}</td><td>${esc(b.sixes)}</td><td>${esc(b.strikeRate)}</td></tr>`).join('')}
-            </tbody></table></div>` : ''}
-            ${inn.bowlers.length ? `
-            <div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead><tbody>
-              ${inn.bowlers.map(bw => `<tr><td>${esc(bw.name.replace(/\*+$/, ''))}</td><td>${esc(bw.overs)}</td><td>${esc(bw.maiden)}</td><td>${esc(bw.runs)}</td><td>${esc(bw.wickets)}</td><td>${esc(bw.economy)}</td></tr>`).join('')}
-            </tbody></table></div>` : ''}
-          </section>`;
-      });
-    } else {
-      html += `<div class="notice">${isUpcoming ? 'Match has not started yet — innings tables will appear once play starts.' : 'Updating detailed innings tables in background…'}</div>`;
-    }
-    if ($('scoreContent').innerHTML !== html) $('scoreContent').innerHTML = html;
-    return;
-  }
-
-  if (!Array.isArray(cards) || !cards.length) {
-    html += `<div class="notice">${isUpcoming ? 'Match has not started yet — innings tables will appear once play starts.' : 'Updating detailed innings tables in background…'}</div>`;
-    if ($('scoreContent').innerHTML !== html) $('scoreContent').innerHTML = html;
-    return;
-  }
-
-  cards.forEach((inn, i) => {
-    const bat = inn.batTeamDetails || inn.battingTeamDetails || {}, bowl = inn.bowlTeamDetails || inn.bowlingTeamDetails || {};
-    const bats = Object.values(bat.batsmenData || inn.batsmenData || {}), bowlers = Object.values(bowl.bowlersData || inn.bowlersData || {});
-    html += `
-      <section class="scoreInnings">
-        <h3>${esc(bat.batTeamName || 'Innings ' + (i + 1))} — ${esc(inn.scoreDetails?.runs ?? '')}/${esc(inn.scoreDetails?.wickets ?? '')} (${esc(inn.scoreDetails?.overs ?? '')} ov)</h3>
-        <div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Batter</th><th>R</th><th>B</th><th>4s</th><th>6s</th><th>SR</th></tr></thead><tbody>${bats.map(b => `<tr><td>${esc(b.batName || b.name || '')}</td><td>${esc(b.runs ?? '')}</td><td>${esc(b.balls ?? '')}</td><td>${esc(b.fours ?? '')}</td><td>${esc(b.sixes ?? '')}</td><td>${esc(b.strikeRate ?? '')}</td></tr>`).join('')}</tbody></table></div>
-        <div class="scoreTableWrap"><table class="scoreTable"><thead><tr><th>Bowler</th><th>O</th><th>M</th><th>R</th><th>W</th><th>ECON</th></tr></thead><tbody>${bowlers.map(b => `<tr><td>${esc(b.bowlName || b.name || '')}</td><td>${esc(b.overs ?? '')}</td><td>${esc(b.maiden ?? '')}</td><td>${esc(b.runs ?? '')}</td><td>${esc(b.wickets ?? '')}</td><td>${esc(b.economy ?? '')}</td></tr>`).join('')}</tbody></table></div>
-      </section>`;
-  });
-
-  if ($('scoreContent').innerHTML !== html) {
-    $('scoreContent').innerHTML = html;
-  }
 }
 
 function getSimpleTeamScores(m, isEspn, c, d, cards, espnInnings) {
@@ -4354,6 +4078,7 @@ function renderScorecard() {
 
   if ($('scoreContent').innerHTML !== html) $('scoreContent').innerHTML = html;
 }
+
 async function refreshScoreMini(expectedSeq = scoreSessionSeq) {
   const m = scoreCurrentMatch;
   if (!m || expectedSeq !== scoreSessionSeq) return;
@@ -4447,7 +4172,6 @@ function isLikelyRealPlayerName(rawName) {
   }
   const words = s.split(/\s+/).filter(Boolean);
   if (words.length > 4) return false;
-  // Most real player names start with capital letters and contain letters/dots/hyphens/apostrophes
   return /^[A-Z][A-Za-z.'-]*(?:\s+[A-Za-z.'-]+){0,3}$/.test(s);
 }
 
@@ -4462,23 +4186,7 @@ function parseBallByBallLine(rawText) {
     return { bowler: '', batter: '', detail: clean };
   }
 
-  return {
-    bowler,
-    batter,
-    detail: clean
-  };
-}
-
-function getLatestCreaseFromCommentary(commRows) {
-  if (!Array.isArray(commRows) || !commRows.length) return { bowler: '', striker: '' };
-  for (const row of commRows) {
-    const txt = formatCricbuzzCommText(row.commText || row.commentary || row.text || '', row.commentaryFormats);
-    const parsed = parseBallByBallLine(txt);
-    if (parsed.bowler && parsed.batter) {
-      return { bowler: parsed.bowler, striker: parsed.batter };
-    }
-  }
-  return { bowler: '', striker: '' };
+  return { bowler, batter, detail: clean };
 }
 
 async function loadCommentary(silentRefresh = false, expectedSessionSeq = scoreSessionSeq) {
@@ -4615,6 +4323,7 @@ async function loadCommentary(silentRefresh = false, expectedSessionSeq = scoreS
 
   $('scoreContent').innerHTML = subTabsBarHtml + commHtml;
 }
+
 function renderMatchInfo() {
   const m = scoreCurrentMatch;
   if (m?.scoreProvider === 'espn') {
@@ -4645,7 +4354,6 @@ function renderMatchInfo() {
     </div>`;
 }
 
-
 async function loadNews() {
   try {
     let r = await fetch(api(NEWS));
@@ -4666,7 +4374,6 @@ function wire() {
   initPinchZoom();
   setupCustomPlayerGestures();
 
-  // First load lo user unna view ki opposite icon immediately show cheyadaniki
   applyOppositeDeviceViewUi();
   window.addEventListener('DOMContentLoaded', applyOppositeDeviceViewUi);
 
@@ -4675,7 +4382,6 @@ function wire() {
     viewBtn.onclick = (e) => toggleOppositeDeviceView(e);
   }
 
-  // Player top bar lo unna SCORECARD button click chesthe match card scorecard laage open avvadaniki
   const topScoreBtn = $('playerTopScoreBtn');
   if (topScoreBtn) {
     topScoreBtn.onclick = function (e) {
@@ -4774,13 +4480,10 @@ function formatCompactViewers(num) {
   return String(Math.round(n));
 }
 
-// Real-time viewer counts: one unique lease per active match-player session.
-// A lease is removed immediately on in-app Back/close and on pagehide via sendBeacon.
-// If the app/process is killed before the browser can send leave, the Worker expires it quickly.
 const ARENA_VIEWER_ENDPOINT = WORKER + '/api/viewers';
 let arenaViewerSessionId = '';
 let viewerCountsByMatch = Object.create(null);
-let viewerCountsByCategory = { live: 0, cricket: 0, football: 0, others: 0, total: 0 };
+let viewerCountsByCategory = { live: 0, cricket: 0, football: 0, others: 0, tv: 0, total: 0 };
 let arenaViewerHeartbeatTimer = null;
 let arenaViewerPollTimer = null;
 let arenaViewerActive = null;
@@ -4797,6 +4500,7 @@ function normalizeViewerCategory(sport) {
   const s = String(sport || '').toLowerCase();
   if (s.includes('cricket')) return 'cricket';
   if (s.includes('football') || s.includes('soccer')) return 'football';
+  if (s === 'tv' || s.includes('iptv') || s.includes('sony')) return 'tv';
   return 'others';
 }
 
@@ -4816,7 +4520,8 @@ async function postArenaViewer(action, payload = {}) {
 }
 
 function startArenaViewerSession(m) {
-  if (!m || m.status !== 'live') { stopArenaViewerSession(); return; }
+  const isTrackable = m && (m.status === 'live' || String(m.id || '').startsWith('tv_'));
+  if (!isTrackable) { stopArenaViewerSession(); return; }
   const matchId = String(m.id);
   if (arenaViewerActive && arenaViewerActive.matchId === matchId) return;
   stopArenaViewerSession();
@@ -4831,7 +4536,6 @@ function startArenaViewerSession(m) {
     if (active && document.visibilityState !== 'hidden') postArenaViewer('heartbeat', active);
   };
   beat();
-  // Frequent heartbeat + short server expiry keeps counts limited to active viewers.
   arenaViewerHeartbeatTimer = setInterval(beat, 5000);
   refreshArenaViewerCounts();
 }
@@ -4848,7 +4552,6 @@ function sendArenaViewerLeaveBeacon(active) {
       if (queued) return;
     }
   } catch (_) {}
-  // Fallback for browsers/WebViews that reject sendBeacon.
   try {
     fetch(ARENA_VIEWER_ENDPOINT + '/leave', {
       method: 'POST',
@@ -4864,7 +4567,6 @@ function stopArenaViewerSession() {
   if (arenaViewerHeartbeatTimer) clearInterval(arenaViewerHeartbeatTimer);
   arenaViewerHeartbeatTimer = null;
   const leaving = arenaViewerActive;
-  // Clear local state first so no later heartbeat can renew the closing session.
   arenaViewerActive = null;
   arenaViewerSessionId = '';
   if (leaving) {
@@ -4891,14 +4593,12 @@ async function refreshArenaViewerCounts() {
       el.textContent = formatCompactViewers(viewerCountsByMatch[id] || 0);
     });
   } catch (_) {
-    // Never substitute estimated/fake counts when the viewer service is unavailable.
   } finally { arenaViewerRequestBusy = false; }
 }
 
 function refreshLiveViewersCounters() { refreshArenaViewerCounts(); }
 if (!arenaViewerPollTimer) arenaViewerPollTimer = setInterval(refreshArenaViewerCounts, 5000);
 
-// pagehide fires when a WebView/tab is closed or navigated away; sendBeacon is designed for this.
 window.addEventListener('pagehide', () => {
   if (arenaViewerHeartbeatTimer) clearInterval(arenaViewerHeartbeatTimer);
   arenaViewerHeartbeatTimer = null;
@@ -4906,14 +4606,6 @@ window.addEventListener('pagehide', () => {
   arenaViewerActive = null;
   arenaViewerSessionId = '';
   if (leaving) sendArenaViewerLeaveBeacon(leaving);
-});
-
-// Also cover WebViews that emit visibilitychange before pagehide.
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden' && arenaViewerActive) {
-    // Do not remove on ordinary backgrounding; pagehide handles actual close/navigation.
-    // Heartbeats pause while hidden; server lease expiry cleans up a killed/suspended app.
-  }
 });
 
 refreshArenaViewerCounts();
@@ -4936,7 +4628,6 @@ function renderDynamicScoreTabs(m) {
   const tabBar = document.querySelector('.scoreTabs');
   if (!tabBar) return;
 
-  // ESPN: Keep exact old 3-tab structure
   if (m?.scoreProvider === 'espn') {
     tabBar.innerHTML = `
       <button class="scoreTab ${scoreCurrentTab === 'scorecard' ? 'active' : ''}" data-score-tab="scorecard">FULL SCORECARD</button>
@@ -4947,31 +4638,16 @@ function renderDynamicScoreTabs(m) {
     return;
   }
 
-  // Cricbuzz: Show ONLY tabs where Cricbuzz actually returned data
   const hub = cricbuzzHubData || {};
   const availableTabs = [];
 
-  if (hasUsableCricbuzzSection('scard', hub) || scoreCardData) {
-    availableTabs.push({ id: 'scorecard', label: 'SCORECARD' });
-  }
-  if (hasUsableCricbuzzSection('comm', hub) || (Array.isArray(scoreCommRows) && scoreCommRows.length)) {
-    availableTabs.push({ id: 'commentary', label: 'FULL COMMENTARY' });
-  }
-  if (hasUsableCricbuzzSection('overs', hub)) {
-    availableTabs.push({ id: 'overs', label: 'OVERS' });
-  }
-  if (hasUsableCricbuzzSection('squads', hub)) {
-    availableTabs.push({ id: 'squads', label: 'SQUADS' });
-  }
-  if (hasUsableCricbuzzSection('highlights', hub)) {
-    availableTabs.push({ id: 'highlights', label: 'HIGHLIGHTS' });
-  }
-  if (hasUsableCricbuzzSection('news', hub)) {
-    availableTabs.push({ id: 'news', label: 'NEWS' });
-  }
-  if (hasUsableCricbuzzSection('info', hub) || m?.cricbuzzMatch) {
-    availableTabs.push({ id: 'details', label: 'INFO' });
-  }
+  if (hasUsableCricbuzzSection('scard', hub) || scoreCardData) availableTabs.push({ id: 'scorecard', label: 'SCORECARD' });
+  if (hasUsableCricbuzzSection('comm', hub) || (Array.isArray(scoreCommRows) && scoreCommRows.length)) availableTabs.push({ id: 'commentary', label: 'FULL COMMENTARY' });
+  if (hasUsableCricbuzzSection('overs', hub)) availableTabs.push({ id: 'overs', label: 'OVERS' });
+  if (hasUsableCricbuzzSection('squads', hub)) availableTabs.push({ id: 'squads', label: 'SQUADS' });
+  if (hasUsableCricbuzzSection('highlights', hub)) availableTabs.push({ id: 'highlights', label: 'HIGHLIGHTS' });
+  if (hasUsableCricbuzzSection('news', hub)) availableTabs.push({ id: 'news', label: 'NEWS' });
+  if (hasUsableCricbuzzSection('info', hub) || m?.cricbuzzMatch) availableTabs.push({ id: 'details', label: 'INFO' });
 
   if (!availableTabs.some(t => t.id === scoreCurrentTab) && availableTabs.length) {
     scoreCurrentTab = availableTabs[0].id;
@@ -5016,13 +4692,8 @@ function openScoreboardForActiveMatch() {
   openScoreboard(target);
 }
 
-function renderCommentary() {
-  loadCommentary(false, scoreSessionSeq);
-}
-
-function renderMatchDetails() {
-  renderMatchInfo();
-}
+function renderCommentary() { loadCommentary(false, scoreSessionSeq); }
+function renderMatchDetails() { renderMatchInfo(); }
 
 function renderActiveScoreTabView(m) {
   if (!m) return;
