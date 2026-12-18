@@ -31,6 +31,16 @@ button{cursor:pointer}
 .tgBtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:rgba(34,211,238,0.14);border:1px solid rgba(34,211,238,0.38);color:#38bdf8;text-decoration:none;font-size:15px;flex-shrink:0;transition:.2s}
 .tgBtn:hover{background:#229ED9;border-color:#229ED9;color:#fff;transform:translateY(-1px)}
 
+.adWrap{width:92%;margin:16px auto;display:flex;justify-content:center;align-items:center;min-height:54px;overflow:hidden}
+.adSlotFrame{border:0;background:transparent;display:block;max-width:100%}
+.arenaSideAds{position:fixed;top:110px;z-index:25;display:flex;flex-direction:column;gap:14px;padding-top:26px}
+.arenaSideAds.left{left:8px}
+.arenaSideAds.right{right:8px}
+.arenaSideAds.side-hidden{display:none!important}
+.adCloseBtn{position:absolute;top:0;right:0;z-index:30;width:24px;height:24px;border-radius:50%;border:1px solid rgba(255,255,255,0.35);background:rgba(2,6,23,0.94);color:#f8fafc;font-size:14px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.65)}
+.adCloseBtn:hover{background:#ef4444;border-color:#ef4444;color:#fff}
+@media(max-width:1280px){.arenaSideAds{display:none}}
+
 .heroCarouselWrap{width:92%;margin:20px auto 30px;position:relative;border-radius:24px;overflow:hidden;background:#0d1322;border:1px solid var(--card-border)}
 .heroCarousel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
 .heroCarousel::-webkit-scrollbar{display:none}
@@ -233,6 +243,13 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 .footer{padding:40px 5%;border-top:1px solid rgba(255,255,255,0.08);color:#64748b;text-align:center;margin-top:50px}
 .mobileNav{display:none}.hidden{display:none!important}
 
+.scoreModalWrap{position:relative;max-width:1420px;margin:20px auto;display:flex;align-items:stretch;justify-content:center;gap:14px}
+.scoreSideAd{flex:0 0 180px;align-self:stretch;min-height:calc(100vh - 64px);background:#0b1220;border:1px solid rgba(255,255,255,0.12);border-radius:14px;padding:10px 8px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:12px}
+.scoreSideAdSticky{position:sticky;top:16px;display:flex;flex-direction:column;align-items:center;gap:10px;width:100%}
+.scoreSideAdLabel{font-size:10px;color:#94a3b8;letter-spacing:.8px;text-transform:uppercase}
+.scoreSideAd iframe{width:160px!important;min-height:600px!important;height:calc(100vh - 120px)!important;border:0;border-radius:10px;background:transparent}
+@media(max-width:1240px){.scoreSideAd{display:none}}
+
 @media(max-width:768px){
   .top{height:62px;padding:0 4%;gap:10px}.nav{display:none}.search{width:130px;font-size:13px}
   .tgBtn{width:30px;height:30px;font-size:14px}
@@ -269,6 +286,16 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
   </div>
 </header>
 
+<aside class="arenaSideAds left" data-side="left" aria-label="Sponsor Banners">
+  <button type="button" class="adCloseBtn" onclick="closeSideAdsAndTrigger(event, 'left')" title="Close Left Ads">×</button>
+  <div id="ad-slot-160x300"></div>
+  <div id="ad-slot-160x600"></div>
+</aside>
+<aside class="arenaSideAds right" data-side="right" aria-label="Sponsor Banners">
+  <button type="button" class="adCloseBtn" onclick="closeSideAdsAndTrigger(event, 'right')" title="Close Right Ads">×</button>
+  <div id="ad-slot-300x250"></div>
+</aside>
+
 <main id="home">
   <div class="heroCarouselWrap" id="heroCarouselWrap">
     <div class="heroCarousel" id="heroCarousel">
@@ -281,6 +308,8 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
       </div>
     </div>
   </div>
+
+  <div class="adWrap"><div id="ad-slot-728x90"></div></div>
 
   <section class="section" id="liveSection">
     <div class="sectionHead">
@@ -296,6 +325,8 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
       <button class="scrollNavBtn right" id="liveRailRight" onclick="scrollRailByOne('liveRail', 1)" title="Next">›</button>
     </div>
   </section>
+
+  <div class="adWrap"><div id="ad-slot-468x60"></div></div>
 
   <section class="section" id="cricketSection">
     <div class="sectionHead">
@@ -357,6 +388,11 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
     </div>
   </section>
 
+  <div class="adWrap">
+    <script async fetchpriority="high" data-cfasync="false" src="https://czernik.org/21/43ea6494d9979055d6661fdb8b44e62d"></script>
+    <div id="container-43ea6494d9979055d6661fdb8b44e62d"></div>
+  </div>
+
   <section class="section" id="livetv">
     <div class="sectionHead">
       <div>
@@ -414,6 +450,8 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
       <button class="scrollNavBtn right" id="newsRailRight" onclick="scrollRailByOne('newsRail', 1)" title="Next">›</button>
     </div>
   </section>
+
+  <div class="adWrap"><div id="ad-slot-320x50"></div></div>
 </main>
 
 <footer class="footer">
@@ -512,33 +550,220 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 </div>
 
 <div class="scoreModal" id="scoreModal" onclick="if(event.target.id==='scoreModal')closeScoreboard()">
-  <div class="scoreBox">
-    <div class="scoreHead">
-      <div>
-        <h2 id="scoreTitle" style="margin:0">Match Centre</h2>
-        <div class="sub" id="scoreSubtitle">Live Scorecard</div>
-      </div>
-      <div id="liveProgressContainer" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-        <div class="progressIndicator" id="progressIndicator">
-          <span class="blinkingRedDot"></span>
-          <span>Match in progress<span class="progressDots"><span>.</span><span>.</span><span>.</span></span></span>
+  <div class="scoreModalWrap">
+    <aside class="scoreSideAd" onclick="event.stopPropagation()">
+  <div class="scoreSideAdSticky">
+    <span class="scoreSideAdLabel">Sponsor</span>
+    <div id="score-ad-left"></div>
+  </div>
+</aside>
+
+<div class="scoreBox" style="flex:1;margin:0;min-width:0" onclick="event.stopPropagation()">
+      <div class="scoreHead">
+        <div>
+          <h2 id="scoreTitle" style="margin:0">Match Centre</h2>
+          <div class="sub" id="scoreSubtitle">Live Scorecard</div>
         </div>
-        <button class="openPlayerFromScoreBtn" onclick="openMatchPlayerFromScoreboard()">▶ PLAYER</button>
-        <button class="close" onclick="closeScoreboard()">×</button>
+        <div id="liveProgressContainer" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <div class="progressIndicator" id="progressIndicator">
+            <span class="blinkingRedDot"></span>
+            <span>Match in progress<span class="progressDots"><span>.</span><span>.</span><span>.</span></span></span>
+          </div>
+          <button class="openPlayerFromScoreBtn" onclick="openMatchPlayerFromScoreboard()">▶ PLAYER</button>
+          <button class="close" onclick="closeScoreboard()">×</button>
+        </div>
       </div>
+      <div class="scoreResultBanner" id="scoreResultBanner">Match status loading…</div>
+      <div class="scoreTabs">
+        <button class="active" data-score-tab="scorecard">FULL SCORECARD</button>
+        <button data-score-tab="commentary">BALL-BY-BALL</button>
+        <button data-score-tab="info">MATCH DETAILS</button>
+      </div>
+      <div class="scoreAdBar"><div id="score-ad-mid"></div></div>
+      <div class="scoreContent" id="scoreContent">
+        <div class="notice">Loading match data…</div>
+      </div>
+      <div class="scoreAdBar scoreAdBottom"><div id="score-ad-bottom"></div></div>
     </div>
-    <div class="scoreResultBanner" id="scoreResultBanner">Match status loading…</div>
-    <div class="scoreTabs">
-      <button class="active" data-score-tab="scorecard">FULL SCORECARD</button>
-      <button data-score-tab="commentary">BALL-BY-BALL</button>
-      <button data-score-tab="info">MATCH DETAILS</button>
-    </div>
-    <div class="scoreContent" id="scoreContent">
-      <div class="notice">Loading match data…</div>
-    </div>
+
+    <aside class="scoreSideAd" onclick="event.stopPropagation()">
+  <div class="scoreSideAdSticky">
+    <span class="scoreSideAdLabel">Sponsor</span>
+    <div id="score-ad-right"></div>
+  </div>
+</aside>
   </div>
 </div>
 
+<script>
+const ARENA_AD_SMARTLINKS = [
+  'https://budgetezy.org/4/253b4fec67929fae6863ff8253b36779',
+  'https://asiafilm.org/4/a895989b329e8b06d22556b5ca07e7bf'
+];
+const ARENA_AD_BANNERS = [
+  { slotId: 'ad-slot-160x300', key: '951befdf39757dc661667da62268dc57', width: 160, height: 300, src: 'https://czernik.org/22/951befdf39757dc661667da62268dc57' },
+  { slotId: 'ad-slot-160x600', key: '97d1d4ff59b7718f3c7939332e6c5c59', width: 160, height: 600, src: 'https://czernik.org/22/97d1d4ff59b7718f3c7939332e6c5c59' },
+  { slotId: 'ad-slot-300x250', key: 'f9b781f70ace57e8b20b95987963f3f6', width: 300, height: 250, src: 'https://czernik.org/22/f9b781f70ace57e8b20b95987963f3f6' },
+  { slotId: 'ad-slot-320x50',  key: '0729230aecdd9e4f6bedbec6aa14a02b', width: 320, height: 50,  src: 'https://czernik.org/22/0729230aecdd9e4f6bedbec6aa14a02b' },
+  { slotId: 'ad-slot-468x60',  key: 'b80d8c6718d2809789ed8599952ea6e2', width: 468, height: 60,  src: 'https://czernik.org/22/b80d8c6718d2809789ed8599952ea6e2' },
+  { slotId: 'ad-slot-728x90',  key: '03d9b21d22af9e2341d7dbbda587f695', width: 728, height: 90,  src: 'https://czernik.org/22/03d9b21d22af9e2341d7dbbda587f695' }
+];
+const SIDE_AD_HIDE_MS = 5 * 60 * 1000;
+const SIDE_AD_STORAGE_PREFIX = 'arena_side_ads_hide_until_v2_';
+const SIDE_AD_SLOTS = {
+  left: ['ad-slot-160x300', 'ad-slot-160x600'],
+  right: ['ad-slot-300x250']
+};
+const arenaSideReopenTimers = { left: null, right: null };
+let arenaSmartlinkIndex = 0;
+let arenaLastPopAt = 0;
+
+function normalizeSide(side) {
+  return side === 'right' ? 'right' : 'left';
+}
+
+function mountArenaAdSlots() {
+  ARENA_AD_BANNERS.forEach(cfg => {
+    const host = document.getElementById(cfg.slotId);
+    if (!host || host.dataset.mounted === '1') return;
+    host.dataset.mounted = '1';
+    const iframe = document.createElement('iframe');
+    iframe.className = 'adSlotFrame';
+    iframe.width = String(cfg.width);
+    iframe.height = String(cfg.height);
+    iframe.scrolling = 'no';
+    iframe.sandbox = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox';
+    iframe.srcdoc = `<!doctype html><html><body style="margin:0;padding:0;background:transparent;overflow:hidden;"><script>atOptions={'key':'${cfg.key}','format':'iframe','height':${cfg.height},'width':${cfg.width},'params':{}};<\/script><script data-cfasync="false" src="${cfg.src}"><\/script></body></html>`;
+    host.appendChild(iframe);
+  });
+
+  if (!document.getElementById('arena-popunder-script')) {
+    const pop = document.createElement('script');
+    pop.id = 'arena-popunder-script';
+    pop.setAttribute('data-cfasync', 'false');
+    pop.src = 'https://capitalhospitals.org/1/0161b1bc5ed0729f5f50920b128b5deb';
+    document.body.appendChild(pop);
+  }
+  if (!document.getElementById('arena-socialbar-script')) {
+    const sb = document.createElement('script');
+    sb.id = 'arena-socialbar-script';
+    sb.setAttribute('data-cfasync', 'false');
+    sb.src = 'https://czernik.org/14/b224326611c810d460e28a573472d281';
+    document.body.appendChild(sb);
+  }
+}
+
+function getSideAdsHideUntil(side) {
+  const s = normalizeSide(side);
+  try { return Number(localStorage.getItem(SIDE_AD_STORAGE_PREFIX + s) || 0) || 0; } catch (_) { return 0; }
+}
+
+function setSideHiddenState(side, hidden) {
+  const s = normalizeSide(side);
+  const el = document.querySelector(`.arenaSideAds[data-side="${s}"]`);
+  if (el) el.classList.toggle('side-hidden', hidden);
+}
+
+function remountSideBannerSlots(side) {
+  const s = normalizeSide(side);
+  (SIDE_AD_SLOTS[s] || []).forEach(slotId => {
+    const host = document.getElementById(slotId);
+    if (!host) return;
+    host.dataset.mounted = '';
+    host.innerHTML = '';
+  });
+  mountArenaAdSlots();
+}
+
+function scheduleSideAdsReopen(side) {
+  const s = normalizeSide(side);
+  if (arenaSideReopenTimers[s]) clearTimeout(arenaSideReopenTimers[s]);
+  const remaining = getSideAdsHideUntil(s) - Date.now();
+  if (remaining <= 0) {
+    setSideHiddenState(s, false);
+    remountSideBannerSlots(s);
+    return;
+  }
+  setSideHiddenState(s, true);
+  arenaSideReopenTimers[s] = setTimeout(() => {
+    try { localStorage.removeItem(SIDE_AD_STORAGE_PREFIX + s); } catch (_) {}
+    setSideHiddenState(s, false);
+    remountSideBannerSlots(s);
+  }, remaining);
+}
+
+function triggerArenaNewTabAd(ev, forceOpen = false) {
+  const target = ev?.target;
+  if (!forceOpen && (!target || target.closest('a.tgBtn, input, select, #player-controls, .close, .backBtn, .adCloseBtn'))) return;
+  const now = Date.now();
+  if (!forceOpen && now - arenaLastPopAt < 25000) return;
+  arenaLastPopAt = now;
+  const url = ARENA_AD_SMARTLINKS[arenaSmartlinkIndex % ARENA_AD_SMARTLINKS.length];
+  arenaSmartlinkIndex++;
+  try {
+    const win = window.open(url, '_blank', 'noopener,noreferrer');
+    if (win && !forceOpen) { win.blur(); window.focus(); }
+  } catch (_) {}
+}
+
+function closeSideAdsAndTrigger(ev, side = 'left') {
+  const s = normalizeSide(side);
+  if (ev) {
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+  const until = Date.now() + SIDE_AD_HIDE_MS;
+  try { localStorage.setItem(SIDE_AD_STORAGE_PREFIX + s, String(until)); } catch (_) {}
+  arenaLastPopAt = 0;
+  triggerArenaNewTabAd(ev, true);
+  scheduleSideAdsReopen(s);
+}
+
+document.addEventListener('click', ev => triggerArenaNewTabAd(ev, false), true);
+window.addEventListener('DOMContentLoaded', () => {
+  mountArenaAdSlots();
+  scheduleSideAdsReopen('left');
+  scheduleSideAdsReopen('right');
+});
+
+
+const SCOREBOARD_AD_SLOTS = [
+  { slotId: 'score-ad-left',   key: '97d1d4ff59b7718f3c7939332e6c5c59', width: 160, height: 600, src: 'https://czernik.org/22/97d1d4ff59b7718f3c7939332e6c5c59' },
+  { slotId: 'score-ad-right',  key: '97d1d4ff59b7718f3c7939332e6c5c59', width: 160, height: 600, src: 'https://czernik.org/22/97d1d4ff59b7718f3c7939332e6c5c59' },
+  { slotId: 'score-ad-mid',    key: 'b80d8c6718d2809789ed8599952ea6e2', width: 468, height: 60,  src: 'https://czernik.org/22/b80d8c6718d2809789ed8599952ea6e2' },
+  { slotId: 'score-ad-bottom', key: '0729230aecdd9e4f6bedbec6aa14a02b', width: 320, height: 50,  src: 'https://czernik.org/22/0729230aecdd9e4f6bedbec6aa14a02b' }
+];
+
+function mountScoreboardAdSlots() {
+  SCOREBOARD_AD_SLOTS.forEach(cfg => {
+    const host = document.getElementById(cfg.slotId);
+    if (!host) return;
+    host.innerHTML = '';
+
+    const iframe = document.createElement('iframe');
+    iframe.className = 'adSlotFrame';
+    iframe.width = String(cfg.width);
+    iframe.height = String(cfg.height);
+    iframe.scrolling = 'no';
+    iframe.style.border = '0';
+    iframe.style.background = 'transparent';
+    host.appendChild(iframe);
+
+    const htmlDoc = `<!doctype html><html><head><meta name="referrer" content="no-referrer"></head><body style="margin:0;padding:0;background:transparent;overflow:hidden;"><script>window.atOptions={'key':'${cfg.key}','format':'iframe','height':${cfg.height},'width':${cfg.width},'params':{}};<\/script><script data-cfasync="false" src="${cfg.src}"><\/script></body></html>`;
+    try {
+      const doc = iframe.contentWindow?.document;
+      if (doc) {
+        doc.open();
+        doc.write(htmlDoc);
+        doc.close();
+        return;
+      }
+    } catch (_) {}
+    iframe.srcdoc = htmlDoc;
+  });
+}
+
+</script>
 <script>
 const WORKER = 'https://arenasports.vsdevelopers789.workers.dev';
 const FAV_STORAGE_KEY = 'arena_iptv_favs_v1';
