@@ -2930,10 +2930,11 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (isHls) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
       let mediaRecoveries = 0;
-      const initialHlsUrl = isSony || activeChannelProvider === 'sony'
+      const isDirectFriendly = /fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl);
+      const initialHlsUrl = (isSony || activeChannelProvider === 'sony')
         ? 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl)
-        : proxy(cleanUrl);
-      const fallbackHlsUrl = cleanUrl;
+        : (isDirectFriendly ? cleanUrl : proxy(cleanUrl));
+      const fallbackHlsUrl = isDirectFriendly ? proxy(cleanUrl) : cleanUrl;
       let triedFallback = false;
 
       const attachHls = (srcToLoad) => {
