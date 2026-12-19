@@ -1388,6 +1388,10 @@ function statusRank(m) {
 
 function sortMatchesCategoryAndChronological(list) {
   return [...list].sort((a, b) => {
+    const aHasStreams = (a.streams?.length || 0) > 0 ? 0 : 1;
+    const bHasStreams = (b.streams?.length || 0) > 0 ? 0 : 1;
+    if (aHasStreams !== bHasStreams) return aHasStreams - bHasStreams;
+
     const rA = statusRank(a), rB = statusRank(b);
     if (rA !== rB) return rA - rB;
     if (a.status === 'live' && b.status === 'live') {
@@ -1412,6 +1416,7 @@ function sortMatchesCategoryAndChronological(list) {
   });
 }
 
+
 function isSameFixture(a, b) {
   const aA = normTeam(a.home), aB = normTeam(a.away);
   const bA = normTeam(b.home), bB = normTeam(b.away);
@@ -1430,29 +1435,65 @@ function isSameFixture(a, b) {
   return true;
 }
 
+function isBannerPlaceholder(url) {
+  const u = String(url || '').trim();
+  return !u || u.startsWith('data:image/svg') || /placeholder|default|no-image/i.test(u);
+}
+
+function pickBetterBanner(currentBanner, incomingBanner) {
+  const curBad = isBannerPlaceholder(currentBanner);
+  const incBad = isBannerPlaceholder(incomingBanner);
+  if (curBad && !incBad) return incomingBanner;
+  if (!curBad && incBad) return currentBanner;
+  if (!curBad && !incBad) {
+    const curScore = /unsplash|fancode|sonyliv|espn|cricbuzz|hd|1200|1600|800/i.test(currentBanner) ? 1 : 0;
+    const incScore = /unsplash|fancode|sonyliv|espn|cricbuzz|hd|1200|1600|800/i.test(incomingBanner) ? 1 : 0;
+    return incScore > curScore ? incomingBanner : currentBanner;
+  }
+  return currentBanner || incomingBanner;
+}
+
 function smartMergeMatches(rawList) {
   const merged = [];
   rawList.forEach(m => {
-    let existing = merged.find(x => isSameFixture(x, m));
+    const existing = merged.find(x => isSameFixture(x, m));
     if (!existing) {
-      merged.push({ ...m, streams: [...m.streams] });
-    } else {
-      m.streams.forEach(st => {
-        const u = st.url || st.rawUrl;
-        if (u && !existing.streams.some(x => (x.url || x.rawUrl) === u)) existing.streams.push(st);
-      });
-      if (existing.status !== 'live' && m.status === 'live') existing.status = 'live';
-      if (!existing.date && m.date) existing.date = m.date;
-      if (!existing.score1 && m.score1) existing.score1 = m.score1;
-      if (!existing.score2 && m.score2) existing.score2 = m.score2;
-      existing.logo1 = resolveTeamOrCountryLogo(existing.home, existing.logo1 || m.logo1);
-      existing.logo2 = resolveTeamOrCountryLogo(existing.away, existing.logo2 || m.logo2);
-      if ((!existing.banner || existing.banner.startsWith('data:image/svg')) && m.banner && !m.banner.startsWith('data:image/svg')) existing.banner = m.banner;
-      if ((!existing.competition || existing.competition.length < (m.competition || '').length) && m.competition) existing.competition = m.competition;
+      merged.push({ ...m, streams: [...(m.streams || [])] });
+      return;
+    }
+
+    (m.streams || []).forEach(st => {
+      const u = (st.url || st.rawUrl || '').trim();
+      if (u && !existing.streams.some(x => (x.url || x.rawUrl || '').trim() === u)) {
+        existing.streams.push(st);
+      }
+    });
+
+    if (existing.status !== 'live' && m.status === 'live') existing.status = 'live';
+    if (!existing.date && m.date) existing.date = m.date;
+
+    const sameOrder = normTeam(existing.home) === normTeam(m.home);
+    const incS1 = sameOrder ? m.score1 : m.score2;
+    const incS2 = sameOrder ? m.score2 : m.score1;
+    if (!existing.score1 && incS1) existing.score1 = incS1;
+    if (!existing.score2 && incS2) existing.score2 = incS2;
+
+    existing.logo1 = resolveTeamOrCountryLogo(existing.home, existing.logo1 || (sameOrder ? m.logo1 : m.logo2));
+    if (existing.away) {
+      existing.logo2 = resolveTeamOrCountryLogo(existing.away, existing.logo2 || (sameOrder ? m.logo2 : m.logo1));
+    }
+
+    existing.banner = pickBetterBanner(existing.banner, m.banner);
+
+    const compA = String(existing.competition || '');
+    const compB = String(m.competition || '');
+    if (compB.length > compA.length && !/^(ary?an|fancode|sonyliv|world sports)$/i.test(compB.trim())) {
+      existing.competition = compB;
     }
   });
   return merged;
 }
+
 
 function parseEspnCricketHeader(data) {
   const list = [];
@@ -1571,11 +1612,14 @@ function cricbuzzSummary(c, m) {
 function applyScoreWithoutWiping(m, nextS1, nextS2) {
   const s1 = String(nextS1 || '').trim();
   const s2 = String(nextS2 || '').trim();
-  if (s1) m.score1 = s1;
-  if (s2) m.score2 = s2;
-  if (m.score1 || m.score2) {
-    m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
+  if (s1 && s2 && s1 === s2) {
+    m.score1 = s1;
+    m.score2 = '';
+  } else {
+    if (s1) m.score1 = s1;
+    if (s2) m.score2 = s2;
   }
+  m.cricbuzzSummary = [m.score1, m.score2].filter(Boolean).join('  •  ');
 }
 
 async function hydrateMissingLiveCardScores(liveCricketList) {
@@ -1946,13 +1990,10 @@ window.addEventListener('popstate', () => {
 });
 
 function getTeamDisplayScores(m) {
-  let s1 = String(m.score1 || '').trim();
-  let s2 = String(m.score2 || '').trim();
-
-  if ((!s1 || !s2) && m.cricbuzzSummary) {
-    const parts = String(m.cricbuzzSummary).split(/\s*•\s*/).map(x => x.trim()).filter(Boolean);
-    if (!s1 && parts[0]) s1 = parts[0];
-    if (!s2 && parts[1]) s2 = parts[1];
+  const s1 = String(m.score1 || '').trim();
+  const s2 = String(m.score2 || '').trim();
+  if (s1 && s2 && s1 === s2) {
+    return { s1, s2: '' };
   }
   return { s1, s2 };
 }
@@ -1979,8 +2020,13 @@ function matchCard(m) {
     timeText = sched ? `Starts: ${sched}` : 'Upcoming (Time TBA)';
   }
 
-  const s1Html = s1 ? `<div class="teamScore" title="${esc(s1)}">${esc(s1)}</div>` : (live && s2 ? `<div class="teamScore notYet">Not yet batting</div>` : '');
-  const s2Html = s2 ? `<div class="teamScore" title="${esc(s2)}">${esc(s2)}</div>` : (live && s1 ? `<div class="teamScore notYet">Not yet batting</div>` : '');
+  const s1Html = s1
+  ? `<div class="teamScore" title="${esc(s1)}">${esc(s1)}</div>`
+  : (live ? `<div class="teamScore notYet">Not yet batting</div>` : '');
+const s2Html = s2
+  ? `<div class="teamScore" title="${esc(s2)}">${esc(s2)}</div>`
+  : (live ? `<div class="teamScore notYet">Not yet batting</div>` : '');
+
 
   const hasScorecard = (m.sport === 'cricket' && (m.cricbuzzMatchId || m.espnMatchId));
   const scoreButton = m.sport === 'cricket'
@@ -2019,7 +2065,9 @@ function matchCard(m) {
 
 function renderHeroCarousel() {
   const container = $('heroCarousel');
-  const liveMatches = sortMatchesCategoryAndChronological(matches.filter(m => m.status === 'live'));
+  const liveMatches = sortMatchesCategoryAndChronological(
+  matches.filter(m => m.status === 'live' && (m.streams?.length || 0) > 0)
+);
   if (!liveMatches.length) {
     container.innerHTML = `
       <div class="heroSlide" style="background-image:url('https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1600&q=80')">
@@ -2072,7 +2120,8 @@ function matchesSearchQuery(m) {
 }
 
 function renderAll() {
-  const searched = matches.filter(matchesSearchQuery);
+  const searched = matches.filter(m => matchesSearchQuery(m) && (m.streams?.length || 0) > 0);
+
   const liveAll = sortMatchesCategoryAndChronological(searched.filter(m => m.status === 'live'));
   $('liveCount').textContent = `${liveAll.length} LIVE`;
   $('liveRail').innerHTML = liveAll.length ? liveAll.map(matchCard).join('') : '<div class="notice">No live matches at this moment.</div>';
@@ -2089,6 +2138,7 @@ function renderAll() {
   bindRailScrollListeners();
   refreshArenaViewerCounts();
 }
+
 
 function ensureMatchHasCricketScoreLink(m) {
   if (!m || m.sport !== 'cricket') return m;
