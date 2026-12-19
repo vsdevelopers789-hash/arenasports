@@ -1914,15 +1914,20 @@ function handleDirectUrlRouting() {
     return;
   }
 
-  if ((primarySlug === 'sony' || primarySlug === 'iptv') && channelSlug) {
-    if (activeChannelProvider === primarySlug && channels && channels.length) {
-      const ch = channels.find(c => slugify(c.name) === channelSlug);
-      if (ch) playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
-    } else {
-      openPlaylist(primarySlug, channelSlug);
-    }
-    return;
+  if ((primarySlug === 'sonystar' || primarySlug === 'sony' || primarySlug === 'iptv') && channelSlug) {
+  const findCh = (list) =>
+    list.find(c => slugify(c.name) === channelSlug) ||
+    list.find(c => slugify(c.name).includes(channelSlug) || channelSlug.includes(slugify(c.name)));
+
+  if (activeChannelProvider === primarySlug && channels && channels.length) {
+    const ch = findCh(channels);
+    if (ch) playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
+  } else {
+    openPlaylist(primarySlug, channelSlug);
   }
+  return;
+}
+
 
   if (primarySlug === slugify(individual.name)) {
     playIndividual();
@@ -3531,11 +3536,13 @@ async function openPlaylist(which, autoPlayChannelSlug = '') {
       $('channelStatus').textContent = `${channels.length} Sony & Star Sports channels ready`;
 
       if (autoPlayChannelSlug) {
-        const ch = channels.find(c => slugify(c.name) === autoPlayChannelSlug);
-        if (ch) {
-          playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
-          return;
-        }
+        const ch = channels.find(c => slugify(c.name) === autoPlayChannelSlug)
+  || channels.find(c => slugify(c.name).includes(autoPlayChannelSlug) || autoPlayChannelSlug.includes(slugify(c.name)));
+if (ch) {
+  playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
+  return;
+}
+
       }
       handleDirectUrlRouting();
       return;
@@ -3549,11 +3556,13 @@ async function openPlaylist(which, autoPlayChannelSlug = '') {
     $('channelStatus').textContent = `${channels.length} channels loaded • Playback active`;
 
     if (autoPlayChannelSlug) {
-      const ch = channels.find(c => slugify(c.name) === autoPlayChannelSlug);
-      if (ch) {
-        playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
-        return;
-      }
+      const ch = channels.find(c => slugify(c.name) === autoPlayChannelSlug)
+  || channels.find(c => slugify(c.name).includes(autoPlayChannelSlug) || autoPlayChannelSlug.includes(slugify(c.name)));
+if (ch) {
+  playChannelDirect(encodeURIComponent(ch.name), encodeURIComponent(ch.rawUrl || ch.url), ch.type);
+  return;
+}
+
     }
     handleDirectUrlRouting();
   } catch (e) {
