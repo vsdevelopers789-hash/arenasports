@@ -7,63 +7,49 @@ const CORS = {
   "Access-Control-Expose-Headers": "Content-Length, Content-Range, Accept-Ranges, ETag"
 };
 
-const VIEWER_TTL_MS = 15000;
-
-// Optional comma-separated override in Worker Variables: ALLOWED_HOSTS.
-// Keep this list aligned with the stream providers used by the ARENA app.
-const DEFAULT_ALLOWED_HOSTS = [
-  "tapmad.com", "hotstar.com", "msnetworks.net", "fancode.com",
-  "akamaized.net", "cloudfront.net", "aiv-cdn.net", "sonyliv.com",
-  "slivcdn.com", "jio.com", "jiotv.com", "willow.tv", "tamashaweb.com",
-  "pastefy.app", "github.com", "github.io", "githubusercontent.com", "pages.dev",
-  "lovable.app", "cricbuzz.com", "espn.com", "espn.in", "espn.net"
-];
-
-function hostAllowed(hostname, env) {
-  const configured = String(env?.ALLOWED_HOSTS || "").trim();
-  const allowed = (configured ? configured.split(",") : DEFAULT_ALLOWED_HOSTS)
-    .map(x => x.trim().toLowerCase().replace(/^\*\./, "").replace(/^\.+|\.+$/g, ""))
-    .filter(Boolean);
-  const host = String(hostname || "").toLowerCase();
-  return allowed.some(domain => host === domain || host.endsWith("." + domain));
-}
+const VIEWER_TTL_MS = 12000;
 
 export class ArenaViewerTracker extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
+    this.viewers = new Map();
   }
 
-  async loadViewers(now = Date.now()) {
-    const stored = await this.ctx.storage.list({ prefix: "viewer:" });
-    const active = new Map();
-    for (const [key, data] of stored.entries()) {
-      if (!data || now - Number(data.lastSeen || 0) > VIEWER_TTL_MS) {
-        await this.ctx.storage.delete(key);
-      } else {
-        active.set(key.slice(7), data);
+  pruneExpired(now = Date.now()) {
+    for (const [sid, data] of this.viewers.entries()) {
+      if (now - data.lastSeen > VIEWER_TTL_MS) {
+        this.viewers.delete(sid);
       }
     }
-    return active;
   }
 
   async ensureCleanupAlarm() {
     const existing = await this.ctx.storage.getAlarm();
-    if (existing == null) await this.ctx.storage.setAlarm(Date.now() + VIEWER_TTL_MS);
+    if (existing == null) {
+      await this.ctx.storage.setAlarm(Date.now() + VIEWER_TTL_MS);
+    }
   }
 
-  async snapshot() {
-    const viewers = await this.loadViewers();
+  snapshot() {
+    const now = Date.now();
+    this.pruneExpired(now);
+
     const matches = {};
     const categories = { live: 0, cricket: 0, football: 0, others: 0 };
     let total = 0;
-    for (const data of viewers.values()) {
+
+    for (const data of this.viewers.values()) {
       total++;
       categories.live++;
       const cat = data.category || "others";
       if (categories[cat] !== undefined) categories[cat]++;
       else categories.others++;
-      if (data.matchId) matches[data.matchId] = (matches[data.matchId] || 0) + 1;
+
+      if (data.matchId) {
+        matches[data.matchId] = (matches[data.matchId] || 0) + 1;
+      }
     }
+
     return { total, categories, matches };
   }
 
@@ -72,23 +58,27 @@ export class ArenaViewerTracker extends DurableObject {
     const mid = String(matchId || "").trim();
     const cat = String(category || "others").toLowerCase();
     if (sid && mid) {
-      await this.ctx.storage.put("viewer:" + sid, { matchId: mid, category: cat, lastSeen: Date.now() });
+      this.viewers.set(sid, { matchId: mid, category: cat, lastSeen: Date.now() });
       await this.ensureCleanupAlarm();
     }
-    return { ok: true, ...await this.snapshot() };
+    return { ok: true, ...this.snapshot() };
   }
 
   async leave(sessionId) {
     const sid = String(sessionId || "").trim();
-    if (sid) await this.ctx.storage.delete("viewer:" + sid);
-    return { ok: true, ...await this.snapshot() };
+    if (sid) this.viewers.delete(sid);
+    return { ok: true, ...this.snapshot() };
   }
 
-  async counts() { return this.snapshot(); }
+  async counts() {
+    return this.snapshot();
+  }
 
   async alarm() {
-    const viewers = await this.loadViewers();
-    if (viewers.size > 0) await this.ctx.storage.setAlarm(Date.now() + VIEWER_TTL_MS);
+    this.pruneExpired(Date.now());
+    if (this.viewers.size > 0) {
+      await this.ctx.storage.setAlarm(Date.now() + VIEWER_TTL_MS);
+    }
   }
 }
 
@@ -103,23 +93,20 @@ function json(data, status = 200) {
   });
 }
 
-function makeProxyUrl(target, requestUrl, cookieParam = "", requestParams = {}) {
+function makeProxyUrl(target, requestUrl, cookieParam = "") {
   const u = new URL("/api/proxy", requestUrl);
   u.searchParams.set("url", target);
   if (cookieParam) u.searchParams.set("cookie", cookieParam);
-  for (const key of ["referer", "origin", "ua"]) {
-    if (requestParams[key]) u.searchParams.set(key, requestParams[key]);
-  }
   return u.toString();
 }
 
-function rewriteHLS(text, baseUrl, requestUrl, cookieParam = "", requestParams = {}) {
+function rewriteHLS(text, baseUrl, requestUrl, cookieParam = "") {
   const rewrite = v => {
     v = v.trim();
     if (!v || /^(data:|skd:|urn:)/i.test(v)) return v;
     try {
       const absolute = new URL(v, baseUrl).toString();
-      return makeProxyUrl(absolute, requestUrl, cookieParam, requestParams);
+      return makeProxyUrl(absolute, requestUrl, cookieParam);
     } catch {
       return v;
     }
@@ -135,13 +122,13 @@ function rewriteHLS(text, baseUrl, requestUrl, cookieParam = "", requestParams =
   }).join("\n");
 }
 
-function rewriteMPD(xml, baseUrl, requestUrl, cookieParam = "", requestParams = {}) {
+function rewriteMPD(xml, baseUrl, requestUrl, cookieParam = "") {
   const rewrite = v => {
     v = v.trim();
     if (!v || /^(data:|urn:)/i.test(v)) return v;
     try {
       const abs = new URL(v, baseUrl).toString();
-      const proxied = makeProxyUrl(abs, requestUrl, cookieParam, requestParams);
+      const proxied = makeProxyUrl(abs, requestUrl, cookieParam);
       return proxied.replace(/%24([A-Za-z0-9_%-]+)%24/gi, (_, token) => `$${decodeURIComponent(token)}$`);
     } catch {
       return v;
@@ -156,14 +143,14 @@ function rewriteMPD(xml, baseUrl, requestUrl, cookieParam = "", requestParams = 
   return xml;
 }
 
-function rewriteM3U(text, baseUrl, requestUrl, cookieParam = "", requestParams = {}) {
+function rewriteM3U(text, baseUrl, requestUrl, cookieParam = "") {
   return text.split(/\r?\n/).map(line => {
     const trimmed = line.trim();
     if (!trimmed || trimmed.startsWith("#")) return line;
     try {
       const abs = new URL(trimmed, baseUrl).toString();
       if (!/^https?:\/\//i.test(abs)) return line;
-      return makeProxyUrl(abs, requestUrl, cookieParam, requestParams);
+      return makeProxyUrl(abs, requestUrl, cookieParam);
     } catch {
       return line;
     }
@@ -534,7 +521,7 @@ export default {
     if (!["GET", "HEAD", "POST"].includes(request.method)) return json({ error: "Method not allowed" }, 405);
 
     if (reqUrl.pathname === "/ping" || reqUrl.pathname === "/health") {
-      return json({ ok: true, version: "32.0-DIRECT-FIRST-PROXY-FALLBACK", time: new Date().toISOString() });
+      return json({ ok: true, version: "31.0-VIEWERS-DURABLE-OBJECT", time: new Date().toISOString() });
     }
 
     if (reqUrl.pathname.startsWith("/api/viewers/")) {
@@ -749,13 +736,7 @@ export default {
         return json({ error: "Invalid target URL" }, 400);
       }
 
-      if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) {
-        return json({ error: "Only public HTTP(S) stream URLs are supported" }, 400);
-      }
       const host = parsed.hostname.toLowerCase();
-      if (!hostAllowed(host, env)) {
-        return json({ error: "Host is not in ALLOWED_HOSTS", host, hint: "Add this provider domain to the Worker ALLOWED_HOSTS variable." }, 403);
-      }
       let referer = reqUrl.searchParams.get("referer") || "https://www.google.com/";
       let origin = reqUrl.searchParams.get("origin") || "";
       let customUa = reqUrl.searchParams.get("ua") || "";
@@ -783,11 +764,6 @@ export default {
       }
 
       const cookieParam = reqUrl.searchParams.get("cookie") || "";
-      const rewriteParams = {
-        referer: reqUrl.searchParams.get("referer") || "",
-        origin: reqUrl.searchParams.get("origin") || "",
-        ua: reqUrl.searchParams.get("ua") || ""
-      };
       const headers = new Headers({
         "User-Agent": customUa || "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
         "Accept": "*/*",
@@ -814,13 +790,6 @@ export default {
           redirect: "follow"
         }, 12000);
 
-        let finalUrl;
-        try { finalUrl = new URL(upstream.url || parsed.toString()); }
-        catch { return json({ error: "Invalid upstream redirect URL" }, 502); }
-        if (!["http:", "https:"].includes(finalUrl.protocol) || !hostAllowed(finalUrl.hostname, env)) {
-          try { await upstream.body?.cancel(); } catch (_) {}
-          return json({ error: "Upstream redirected to a host outside ALLOWED_HOSTS", host: finalUrl.hostname }, 403);
-        }
         const contentType = (upstream.headers.get("Content-Type") || "").toLowerCase();
         const out = new Headers(CORS);
 
@@ -840,7 +809,7 @@ export default {
           if (isM3U) {
             out.set("Content-Type", "application/vnd.apple.mpegurl");
             out.delete("Content-Length");
-            return new Response(rewriteM3U(text, upstream.url || target, reqUrl, cookieParam, rewriteParams), { status: upstream.status, headers: out });
+            return new Response(rewriteM3U(text, upstream.url || target, reqUrl, cookieParam), { status: upstream.status, headers: out });
           }
           return new Response(text, { status: upstream.status, headers: out });
         }
@@ -852,14 +821,14 @@ export default {
           const text = await upstream.text();
           out.set("Content-Type", "application/vnd.apple.mpegurl");
           out.delete("Content-Length");
-          return new Response(rewriteHLS(text, upstream.url || target, reqUrl, cookieParam, rewriteParams), { status: upstream.status, headers: out });
+          return new Response(rewriteHLS(text, upstream.url || target, reqUrl, cookieParam), { status: upstream.status, headers: out });
         }
 
         if (isDash && upstream.ok) {
           const text = await upstream.text();
           out.set("Content-Type", "application/dash+xml");
           out.delete("Content-Length");
-          return new Response(rewriteMPD(text, upstream.url || target, reqUrl, cookieParam, rewriteParams), { status: upstream.status, headers: out });
+          return new Response(rewriteMPD(text, upstream.url || target, reqUrl, cookieParam), { status: upstream.status, headers: out });
         }
 
         return new Response(upstream.body, { status: upstream.status, headers: out });
