@@ -2952,10 +2952,16 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     switchToIframe(cleanUrl, streamTitle); return;
   }
 
-  // Smart playback: always try the provider URL first. The Worker is only
-  // used as a fallback when the browser cannot fetch/play the direct URL.
-  // This avoids needlessly proxying Sony, TAPMAD and ordinary HLS/MP4 links.
   let playTargetUrl = cleanUrl;
+  if (!isDash) {
+    if (isSony || activeChannelProvider === 'sony') {
+      playTargetUrl = 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl);
+    } else if (/fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl)) {
+      playTargetUrl = cleanUrl;
+    } else {
+      playTargetUrl = proxy(cleanUrl);
+    }
+  }
 
   const video = document.createElement('video');
   video.id = 'main-video'; video.autoplay = true; video.controls = false; video.playsInline = true;
@@ -3243,10 +3249,11 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
   if (isHls) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
-      // All HLS providers use the same direct-first strategy.
-      // If CORS/network/manifest access fails before playback starts, retry via Worker.
-      const initialHlsUrl = cleanUrl;
-      const fallbackHlsUrl = proxy(cleanUrl);
+      const isDirectFriendly = /fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl);
+      const initialHlsUrl = (isSony || activeChannelProvider === 'sony')
+        ? 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl)
+        : (isDirectFriendly ? cleanUrl : proxy(cleanUrl));
+      const fallbackHlsUrl = isDirectFriendly ? proxy(cleanUrl) : cleanUrl;
       let triedFallback = false;
 
       const attachHls = (srcToLoad) => {
@@ -3283,8 +3290,9 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
           nudgeMaxRetry: 10,
           xhrSetup: (xhr, reqUrl) => {
             xhr.withCredentials = false;
-            // Do not wrap child requests here. The Worker rewrites HLS playlists
-            // itself when fallback mode is active; double-wrapping breaks segments.
+            if (srcToLoad.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) {
+              xhr.open('GET', 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(reqUrl), true);
+            }
             Object.entries(requestHeaders || {}).forEach(([k, v]) => {
               if (!/^(cookie|user-agent|referer|origin|host|content-length)$/i.test(k)) {
                 try { xhr.setRequestHeader(k, String(v)); } catch (_) {}
@@ -3314,7 +3322,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             networkRecoveries++;
-            if (!hasStartedPlayingOnce && !triedFallback && fallbackHlsUrl && srcToLoad !== fallbackHlsUrl) {
+            if (!hasStartedPlayingOnce && !triedFallback && fallbackHlsUrl && srcToLoad !== fallbackHlsUrl && data.response?.code !== 403) {
               triedFallback = true;
               attachHls(fallbackHlsUrl);
               return;
@@ -3350,24 +3358,8 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
 
   video.src = playTargetUrl;
   video.load();
-  let nativeProxyFallbackTried = false;
-  video.addEventListener('error', () => {
-    if (nativeProxyFallbackTried || hasStartedPlayingOnce || !cleanUrl || !proxy(cleanUrl)) return;
-    nativeProxyFallbackTried = true;
-    video.src = proxy(cleanUrl);
-    video.load();
-    video.play().catch(() => {});
-  }, { once: true });
   video.play().catch(() => {
-    // Let the media error event attempt the Worker fallback before iframe fallback.
-    setTimeout(() => {
-      if (!hasStartedPlayingOnce && !nativeProxyFallbackTried && video.error) {
-        nativeProxyFallbackTried = true;
-        video.src = proxy(cleanUrl);
-        video.load();
-        video.play().catch(() => switchToIframe(cleanUrl, streamTitle));
-      }
-    }, 700);
+    switchToIframe(cleanUrl, streamTitle);
   });
 }
 
