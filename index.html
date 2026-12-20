@@ -27,7 +27,7 @@ button{cursor:pointer}
 .right{margin-left:auto;display:flex;gap:10px;align-items:center}
 .search{background:#111928;border:1px solid rgba(255,255,255,0.15);color:white;border-radius:24px;padding:9px 16px;width:210px;outline:none}
 .search:focus{border-color:var(--cyan)}
-.pill{border:1px solid rgba(239,68,68,0.3);border-radius:20px;padding:6px 14px;background:rgba(239,68,68,0.15);color:#fca5a5;font-weight:800;font-size:12px;white-space:nowrap}
+
 .tgBtn{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;background:rgba(34,211,238,0.14);border:1px solid rgba(34,211,238,0.38);color:#38bdf8;text-decoration:none;font-size:15px;flex-shrink:0;transition:.2s}
 .tgBtn:hover{background:#229ED9;border-color:#229ED9;color:#fff;transform:translateY(-1px)}
 
@@ -40,6 +40,7 @@ button{cursor:pointer}
 .adCloseBtn{position:absolute;top:0;right:0;z-index:30;width:24px;height:24px;border-radius:50%;border:1px solid rgba(255,255,255,0.35);background:rgba(2,6,23,0.94);color:#f8fafc;font-size:14px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 12px rgba(0,0,0,0.65)}
 .adCloseBtn:hover{background:#ef4444;border-color:#ef4444;color:#fff}
 @media(max-width:1280px){.arenaSideAds{display:none}}
+
 
 .heroCarouselWrap{width:92%;margin:20px auto 30px;position:relative;border-radius:24px;overflow:hidden;background:#0d1322;border:1px solid var(--card-border)}
 .heroCarousel{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-behavior:smooth;scrollbar-width:none}
@@ -54,10 +55,106 @@ button{cursor:pointer}
 .btnPrimary{border:0;border-radius:24px;background:var(--accent);color:white;font-weight:850;padding:12px 24px;font-size:14px;display:inline-flex;align-items:center;gap:8px}
 .btnSecondary{border:1px solid rgba(255,255,255,0.3);border-radius:24px;background:rgba(255,255,255,0.1);color:white;padding:12px 22px;font-size:14px}
 
-.viewBadgeBtn{background:#111928;border:1px solid rgba(255,255,255,0.18);color:#e2e8f0;border-radius:18px;padding:6px 12px;font-size:12px;font-weight:800;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
-.viewBadgeBtn:hover{border-color:#22d3ee;color:#fff}
-.matchViewerBadge{position:absolute;top:8px;right:10px;z-index:3;display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:14px;background:rgba(2,6,23,.88);border:1px solid rgba(255,255,255,.22);color:#fff;font-size:10px;font-weight:900;box-shadow:0 3px 12px #0008;backdrop-filter:blur(8px)}
-.matchViewerBadge i{color:#67e8f9;font-size:10px}.categoryViewerBadge{display:inline-flex;align-items:center;gap:5px;margin-left:9px;padding:3px 8px;border-radius:12px;background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.25);color:#a5f3fc;font-size:11px;font-weight:800;vertical-align:middle;white-space:nowrap}.categoryViewerBadge i{font-size:10px}
+.viewBadgeBtn{
+  background:rgba(34,211,238,0.14);
+  border:1px solid rgba(34,211,238,0.38);
+  color:#ffffff;
+  border-radius:50%;
+  width:34px;
+  height:34px;
+  padding:0;
+  font-size:15px;
+  font-weight:800;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex-shrink:0;
+  line-height:1;
+  transition:.2s;
+}
+.viewBadgeBtn:hover{
+  background:#229ED9;
+  border-color:#229ED9;
+  color:#ffffff;
+  transform:translateY(-1px);
+}
+.viewBadgeBtn i{color:#ffffff;line-height:1}
+@media(max-width:768px){
+  .viewBadgeBtn{width:30px;height:30px;font-size:14px}
+}
+
+.shareBtn{
+  display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;
+  background:rgba(34,197,94,0.16);border:1px solid rgba(34,197,94,0.45);color:#22c55e;
+  font-size:14px;flex-shrink:0;transition:.2s
+}
+.shareBtn:hover{
+  background:#22c55e;border-color:#22c55e;color:#ffffff;transform:translateY(-1px)
+}
+.shareBtn i{color:#22c55e;transition:.2s}
+.shareBtn:hover i{color:#ffffff}
+.sharePopover{position:fixed;top:68px;right:5%;z-index:80;width:240px;background:#0e1526;border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:8px;box-shadow:0 18px 40px rgba(0,0,0,0.75);display:none}
+.sharePopover.show{display:block}
+.shareOpt{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:#f8fafc;padding:9px 10px;border-radius:10px;font-size:13px;font-weight:700;text-align:left}
+.shareOpt:hover{background:rgba(255,255,255,0.08)}
+@media(max-width:768px){.shareBtn{width:30px;height:30px;font-size:13px}.sharePopover{top:58px;right:4%}}
+
+/* Header total viewers pill */
+.pill{
+  border:1px solid rgba(239,68,68,0.3);
+  border-radius:20px;
+  padding:6px 14px;
+  background:rgba(239,68,68,0.15);
+  color:#fca5a5;
+  font-weight:800;
+  font-size:12px;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+}
+.pill i{color:#fca5a5;font-size:12px}
+
+/* Card top-right viewer badge */
+.matchViewerBadge{
+  position:absolute;
+  top:8px;
+  right:10px;
+  z-index:3;
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  padding:4px 8px;
+  border-radius:14px;
+  background:rgba(2,6,23,.88);
+  border:1px solid rgba(255,255,255,.22);
+  color:#fff;
+  font-size:10px;
+  font-weight:900;
+  line-height:1;
+  box-shadow:0 3px 12px #0008;
+  backdrop-filter:blur(8px);
+}
+.matchViewerBadge i{color:#67e8f9;font-size:10px;line-height:1}
+
+/* Section heading viewer badge */
+.categoryViewerBadge{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  margin-left:9px;
+  padding:3px 8px;
+  border-radius:12px;
+  background:rgba(34,211,238,.10);
+  border:1px solid rgba(34,211,238,.25);
+  color:#a5f3fc;
+  font-size:11px;
+  font-weight:800;
+  line-height:1;
+  vertical-align:middle;
+  white-space:nowrap;
+}
+.categoryViewerBadge i{color:#a5f3fc;font-size:10px;line-height:1}
 
 body.force-mobile-view .top{height:62px;padding:0 4%;gap:10px}
 body.force-mobile-view .nav{display:none!important}
@@ -116,6 +213,12 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:14px}
 .tile{position:relative;background:linear-gradient(150deg,#141e33,#0e1524);border:1px solid var(--card-border);border-radius:16px;padding:18px;cursor:pointer;transition:.2s}
 .tileIcon{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:var(--accent);font-size:26px;margin-bottom:12px}
+
+.tileBannerBox{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;margin-bottom:12px;background:#090e1a;border:1px solid rgba(255,255,255,0.12)}
+.tileBannerImg{display:block;width:100%;height:100%;object-fit:contain;background:#090e1a}
+.tileBannerBox .tileIcon{display:none;position:absolute;inset:0;margin:auto;width:54px;height:54px;border-radius:16px;place-items:center;background:var(--accent);font-size:26px}
+.tileBannerBox.img-failed .tileBannerImg{display:none}
+.tileBannerBox.img-failed .tileIcon{display:grid}
 
 .channelRow{display:flex;gap:12px;align-items:center;padding:12px 14px;background:#111928;border:1px solid rgba(255,255,255,0.08);border-radius:14px;cursor:pointer}
 .channelRow img{width:46px;height:46px;object-fit:contain;background:#fff;border-radius:10px;padding:4px}
@@ -273,7 +376,19 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
       <i class="fa-brands fa-telegram"></i>
     </a>
     <button class="viewBadgeBtn" id="deviceViewToggleBtn" onclick="toggleOppositeDeviceView()" title="Switch View"></button>
+	<button type="button" class="shareBtn" id="arenaShareBtn" onclick="shareArenaCurrentUrl(event)" title="Share current link" aria-label="Share current link">
+      <i class="fa-solid fa-share-nodes"></i>
+    </button>
   </div>
+  <div class="sharePopover" id="arenaSharePopover" role="menu" aria-label="Share options">
+  <button type="button" class="shareOpt" onclick="shareViaApp('whatsapp')"><i class="fa-brands fa-whatsapp" style="color:#22c55e"></i>WhatsApp</button>
+  <button type="button" class="shareOpt" onclick="shareViaApp('telegram')"><i class="fa-brands fa-telegram" style="color:#38bdf8"></i>Telegram</button>
+  <button type="button" class="shareOpt" onclick="shareViaApp('facebook')"><i class="fa-brands fa-facebook" style="color:#60a5fa"></i>Facebook</button>
+  <button type="button" class="shareOpt" onclick="shareViaApp('twitter')"><i class="fa-brands fa-x-twitter" style="color:#e2e8f0"></i>X / Twitter</button>
+  <button type="button" class="shareOpt" onclick="shareViaApp('instagram')"><i class="fa-brands fa-instagram" style="color:#f472b6"></i>Instagram</button>
+  <button type="button" class="shareOpt" onclick="shareViaApp('copy')"><i class="fa-regular fa-copy" style="color:#facc15"></i>Copy Link</button>
+  <button type="button" class="shareOpt" onclick="shareViaApp('more')" style="border-top:1px solid rgba(255,255,255,0.1);margin-top:4px;padding-top:11px"><i class="fa-solid fa-ellipsis" style="color:#a78bfa"></i>More (All Apps)</button>
+</div>
 </header>
 
 <aside class="arenaSideAds left" data-side="left" aria-label="Sponsor Banners">
@@ -390,28 +505,40 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
         <div class="sub">Sony Channels, IPTV by Language & Favourites, Veto Intv</div>
       </div>
     </div>
-    <div class="grid">
+<div class="grid">
       <div class="tile" onclick="openPlaylist('sonystar')">
         <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_sonystar">0</span></span>
-        <div class="tileIcon">🏆</div>
+        <div class="tileBannerBox">
+          <img class="tileBannerImg" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEhEKLqwQ83mO6fb5iOlNDM2-h3DGbUaYMI6mtHfNmpQVEu66o-72WuQjKr7PLoIbWd6WLl-OY4SUSjKeja4U_wIH9e8H_KZ3YhOqo6nX95LUWkDj-MVDJwLw2ekXH-oIka64X1uTjKPn13M4-XeBvLvMLkNtnPoeHGwVdfOJh4k-P6eVjslQNZHp7j59Mw/s1600/Gemini_Generated_Gif_ce2be24a1a5954e6.gif" alt="SONY & STAR SPORTS ALL CHANNELS" referrerpolicy="no-referrer" loading="eager" onerror="this.parentElement.classList.add('img-failed')">
+          <div class="tileIcon">🏆</div>
+        </div>
         <h3>SONY & STAR SPORTS ALL CHANNELS</h3>
         <p>Sony Sports & Star Sports HD/SD/Regional Lineup</p>
       </div>
       <div class="tile" onclick="openPlaylist('sony')">
         <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_sony">0</span></span>
-        <div class="tileIcon">📡</div>
+        <div class="tileBannerBox">
+          <img class="tileBannerImg" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEidrMhGZXP3rGs5BtSQwQNJHPwnWH8MSRMC6CbdqEerTOEYtLPQ5l0IT91wApZMTeb2Efo4L4R3Em9v34WktpDS5FU2-eEWaoBy6LwjVbllnWIhpVobr5l9mcMaBQNd9nZu0RPca71kRD7EutOZlIsfPM6wosOqc7syXjGDpvdKM7OJ6j1rvzomDdlUOJU/s1600/Gemini_Generated_Gif_2076ca4689c63e48.gif" alt="Sony Channels" referrerpolicy="no-referrer" loading="eager" onerror="this.parentElement.classList.add('img-failed')">
+          <div class="tileIcon">📡</div>
+        </div>
         <h3>Sony Channels</h3>
         <p>Full Sony Sports & Entertainment Lineup</p>
       </div>
       <div class="tile" onclick="openPlaylist('iptv')">
         <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_iptv">0</span></span>
-        <div class="tileIcon">🌐</div>
+        <div class="tileBannerBox">
+          <img class="tileBannerImg" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEgqVffF4lu8g4HT3wouTOfiIGNoEtpMh9MYpv2DtUIv2W4zvDSI7GTbkzO04g9HpPci8o_nF4UvYG0Pe-cZDyWtrgsd0cQk0VV0VGaolz22So_HjP83640lb37NBSspouub1GNqR03VSYPM_o34o65abZajpIT974SnfGhbLqpAUEwN5AehIubQcC4cuE4/s1600/Gemini_Generated_Gif_ec580ac6d9617db3.gif" alt="IPTV All Channels" referrerpolicy="no-referrer" loading="eager" onerror="this.parentElement.classList.add('img-failed')">
+          <div class="tileIcon">🌐</div>
+        </div>
         <h3>IPTV All Channels</h3>
         <p>All Channels, Favourites & Language Categories</p>
       </div>
       <div class="tile" onclick="playIndividual()">
         <span class="matchViewerBadge" title="Currently watching"><i class="fa-solid fa-eye"></i><span data-match-viewers="tv_veto_intv">0</span></span>
-        <div class="tileIcon">▶</div>
+        <div class="tileBannerBox">
+          <img class="tileBannerImg" src="https://blogger.googleusercontent.com/img/b/R29vZ2xl/AVvXsEjYC43p82HwC5TOEYbi3i6MPIixG_jlRsJ_EktkPpd0hHZ019Fr9-Ahc0RXEOwCiLZ0ib_oEVLscJDa73li_DdI-srutKp0750gBXf-JkfqmYx6lbLJF6FtKulenio0wLsld2VNdwBjpf65Ccp9s288o79EDKxkFL2nAsxRPOSlcqSc5sZPBobzlveArQA/s1600/Gemini_Generated_Gif_271c582222abff27.gif" alt="Veto Intv" referrerpolicy="no-referrer" loading="eager" onerror="this.parentElement.classList.add('img-failed')">
+          <div class="tileIcon">▶</div>
+        </div>
         <h3>Veto Intv</h3>
         <p>Direct High-Definition HLS Stream</p>
       </div>
@@ -2711,6 +2838,82 @@ function lockMobileLandscapeIfNeeded() {
 }
 function unlockMobileOrientation() { if (screen.orientation && typeof screen.orientation.unlock === 'function') { try { screen.orientation.unlock(); } catch (_) {} } }
 
+function getArenaSharePayload() {
+  const url = window.location.href;
+  const title = document.title || 'ARENA — Premium Sports Live OTT';
+  return { title, text: `${title} — Watch live on ARENA`, url };
+}
+
+async function copyArenaShareUrl(url) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(url);
+      return true;
+    }
+  } catch (_) {}
+  const ta = document.createElement('textarea');
+  ta.value = url;
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  ta.remove();
+  return ok;
+}
+
+function shareArenaCurrentUrl(ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  const pop = $('arenaSharePopover');
+  if (pop) pop.classList.toggle('show');
+}
+
+async function shareViaApp(channel) {
+  const { title, text, url } = getArenaSharePayload();
+  const u = encodeURIComponent(url);
+  const t = encodeURIComponent(`${title} - ${text}`);
+
+  if (channel === 'whatsapp') {
+    window.open(`https://wa.me/?text=${t}%20${u}`, '_blank', 'noopener,noreferrer');
+  } else if (channel === 'telegram') {
+    window.open(`https://t.me/share/url?url=${u}&text=${t}`, '_blank', 'noopener,noreferrer');
+  } else if (channel === 'facebook') {
+    window.open(`https://www.facebook.com/sharer/sharer.php?u=${u}`, '_blank', 'noopener,noreferrer');
+  } else if (channel === 'twitter') {
+    window.open(`https://twitter.com/intent/tweet?url=${u}&text=${t}`, '_blank', 'noopener,noreferrer');
+  } else if (channel === 'instagram') {
+  await copyArenaShareUrl(url);
+  showMainGestureToast('Link copied — opening Instagram...');
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
+  if (isMobile) {
+    window.location.href = 'instagram://app';
+    setTimeout(() => {
+      if (!document.hidden) window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+    }, 1200);
+  } else {
+    window.open('https://www.instagram.com/', '_blank', 'noopener,noreferrer');
+  }
+}
+    else if (channel === 'more') {
+    $('arenaSharePopover')?.classList.remove('show');
+    if (navigator.share) {
+      try {
+        await navigator.share({ title, text, url });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    const ok = await copyArenaShareUrl(url);
+    showMainGestureToast(ok ? 'Native share unavailable — link copied!' : 'Share not supported on this browser');
+    return;
+  } else {
+    const ok = await copyArenaShareUrl(url);
+    showMainGestureToast(ok ? 'Link copied!' : 'Copy failed');
+  }
+  $('arenaSharePopover')?.classList.remove('show');
+}
+
 async function toggleFS(e) {
   if (e) e.stopPropagation();
   const targetWrap = $('v-container');
@@ -4719,14 +4922,16 @@ function applyOppositeDeviceViewUi() {
   document.body.classList.toggle('force-desktop-view', effective === 'desktop');
 
   if (btn) {
-    if (effective === 'mobile') {
-      btn.innerHTML = '<i class="fa-solid fa-desktop"></i><span></span>';
-      btn.title = 'Switch to Desktop View';
-    } else {
-      btn.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i><span></span>';
-      btn.title = 'Switch to Mobile View';
-    }
+  if (effective === 'mobile') {
+    btn.innerHTML = '<i class="fa-solid fa-desktop"></i>';
+    btn.title = 'Switch to Desktop View';
+    btn.setAttribute('aria-label', 'Switch to Desktop View');
+  } else {
+    btn.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i>';
+    btn.title = 'Switch to Mobile View';
+    btn.setAttribute('aria-label', 'Switch to Mobile View');
   }
+}
 }
 
 function toggleOppositeDeviceView(e) {
