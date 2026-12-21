@@ -385,7 +385,37 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
   body:not(.force-desktop-view) .shareBtn{width:25px;height:25px;font-size:11px}
   body:not(.force-desktop-view) .mobileNav button{font-size:10px;padding:0 2px}
 }
+@media(max-width:768px){
+  body:not(.force-desktop-view) .filters{flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+  body:not(.force-desktop-view) .filters::-webkit-scrollbar{display:none}
+  body:not(.force-desktop-view) .filter{padding:5px 8px;font-size:11px;border-radius:10px;white-space:nowrap;flex:0 0 auto}
+  body:not(.force-desktop-view) .filter .fCount{margin-left:3px;padding:1px 4px;font-size:9.5px;border-radius:7px}
+}
 
+body.force-mobile-view .filters{flex-wrap:nowrap;gap:5px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+body.force-mobile-view .filters::-webkit-scrollbar{display:none}
+body.force-mobile-view .filter{padding:5px 8px;font-size:11px;border-radius:10px;white-space:nowrap;flex:0 0 auto}
+body.force-mobile-view .filter .fCount{margin-left:3px;padding:1px 4px;font-size:9.5px;border-radius:7px}
+
+@media(max-width:768px){
+  body:not(.force-desktop-view) .top .right{flex:1 1 auto;min-width:0;justify-content:flex-end;gap:5px}
+  body:not(.force-desktop-view) .top .search{flex:1 1 135px;width:auto;min-width:118px;max-width:195px;padding:6px 10px;font-size:11.5px}
+  body:not(.force-desktop-view) .top #totalLiveViewersPill,
+  body:not(.force-desktop-view) .tgBtn,
+  body:not(.force-desktop-view) .viewBadgeBtn,
+  body:not(.force-desktop-view) .shareBtn{flex-shrink:0}
+}
+
+body.force-mobile-view .top .right{flex:1 1 auto;min-width:0;justify-content:flex-end;gap:5px}
+body.force-mobile-view .top .search{flex:1 1 135px;width:auto;min-width:118px;max-width:195px;padding:6px 10px;font-size:11.5px}
+body.force-mobile-view .top #totalLiveViewersPill,
+body.force-mobile-view .tgBtn,
+body.force-mobile-view .viewBadgeBtn,
+body.force-mobile-view .shareBtn{flex-shrink:0}
+
+@media(max-width:768px){
+  body:not(.force-desktop-view) .top .search:focus{max-width:240px;min-width:165px}
+}
 </style>
 </head>
 <body>
