@@ -417,6 +417,25 @@ body.force-mobile-view .shareBtn{flex-shrink:0}
   body:not(.force-desktop-view) .top .search:focus{width:150px;min-width:128px;max-width:156px}
 }
 body.force-mobile-view .top .search:focus{width:150px;min-width:128px;max-width:156px}
+
+body.force-desktop-view{min-width:1280px}
+body.force-desktop-view .top{height:72px!important;padding:0 5%!important;gap:24px!important}
+body.force-desktop-view .brand{font-size:26px!important;letter-spacing:2px!important}
+body.force-desktop-view .nav{display:flex!important;gap:16px!important}
+body.force-desktop-view .top .right{flex:0 0 auto!important;gap:10px!important}
+body.force-desktop-view .top .search{width:210px!important;max-width:210px!important;min-width:210px!important;padding:9px 16px!important;font-size:15px!important;flex:0 0 210px!important}
+body.force-desktop-view .top #totalLiveViewersPill{flex-direction:row!important;padding:6px 14px!important;min-width:auto!important;border-radius:20px!important;gap:6px!important}
+body.force-desktop-view .tgBtn,
+body.force-desktop-view .viewBadgeBtn,
+body.force-desktop-view .shareBtn{width:34px!important;height:34px!important;font-size:15px!important}
+body.force-desktop-view .filters{flex-wrap:wrap!important;overflow-x:visible!important}
+body.force-desktop-view .filter{padding:8px 16px!important;font-size:13px!important;border-radius:20px!important}
+body.force-desktop-view .match{flex:0 0 340px!important}
+body.force-desktop-view .newsCard{flex:0 0 300px!important}
+body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+body.force-desktop-view .v-wrap{min-height:360px!important;max-height:70vh!important}
+body.force-desktop-view .mobileNav{display:none!important}
+body.force-desktop-view .footer{padding-bottom:40px!important}
 </style>
 </head>
 <body>
@@ -5024,23 +5043,38 @@ function getEffectiveViewMode() {
   return isPhysicalMobileDevice() ? 'mobile' : 'desktop';
 }
 
+function setArenaViewportForMode(mode) {
+  let meta = document.querySelector('meta[name="viewport"]');
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = 'viewport';
+    document.head.appendChild(meta);
+  }
+  if (mode === 'desktop') {
+    meta.setAttribute('content', 'width=1280, initial-scale=0.32, maximum-scale=3, user-scalable=yes');
+  } else {
+    meta.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no');
+  }
+}
+
 function applyOppositeDeviceViewUi() {
   const effective = getEffectiveViewMode();
   const btn = $('deviceViewToggleBtn');
   document.body.classList.toggle('force-mobile-view', effective === 'mobile');
   document.body.classList.toggle('force-desktop-view', effective === 'desktop');
+  setArenaViewportForMode(effective);
 
   if (btn) {
-  if (effective === 'mobile') {
-    btn.innerHTML = '<i class="fa-solid fa-desktop"></i>';
-    btn.title = 'Switch to Desktop View';
-    btn.setAttribute('aria-label', 'Switch to Desktop View');
-  } else {
-    btn.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i>';
-    btn.title = 'Switch to Mobile View';
-    btn.setAttribute('aria-label', 'Switch to Mobile View');
+    if (effective === 'mobile') {
+      btn.innerHTML = '<i class="fa-solid fa-desktop"></i>';
+      btn.title = 'Switch to Desktop View';
+      btn.setAttribute('aria-label', 'Switch to Desktop View');
+    } else {
+      btn.innerHTML = '<i class="fa-solid fa-mobile-screen-button"></i>';
+      btn.title = 'Switch to Mobile View';
+      btn.setAttribute('aria-label', 'Switch to Mobile View');
+    }
   }
-}
 }
 
 function toggleOppositeDeviceView(e) {
