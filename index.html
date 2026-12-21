@@ -2147,12 +2147,14 @@ function matchCard(m) {
     timeText = sched ? `Starts: ${sched}` : 'Upcoming (Time TBA)';
   }
 
+  const isCricket = isCricketCardMatch(m);
+
   const s1Html = s1
-  ? `<div class="teamScore" title="${esc(s1)}">${esc(s1)}</div>`
-  : (live ? `<div class="teamScore notYet">Not yet batting</div>` : '');
-const s2Html = s2
-  ? `<div class="teamScore" title="${esc(s2)}">${esc(s2)}</div>`
-  : (live ? `<div class="teamScore notYet">Not yet batting</div>` : '');
+    ? `<div class="teamScore" title="${esc(s1)}">${esc(s1)}</div>`
+    : (live && isCricket ? `<div class="teamScore notYet">Not yet batting</div>` : '');
+  const s2Html = s2
+    ? `<div class="teamScore" title="${esc(s2)}">${esc(s2)}</div>`
+    : (live && isCricket ? `<div class="teamScore notYet">Not yet batting</div>` : '');
 
 
   const hasScorecard = (m.sport === 'cricket' && (m.cricbuzzMatchId || m.espnMatchId));
@@ -2188,6 +2190,13 @@ const s2Html = s2
       ${scoreButton}
     </div>
   </article>`;
+}
+function isCricketCardMatch(m) {
+  if (!m) return false;
+  if (m.sport === 'cricket') return true;
+  const cardText = `${m.title || ''} ${m.competition || ''} ${m.seriesName || ''} ${m.format || ''}`.toLowerCase();
+  const streamText = (m.streams || []).map(s => `${s?.name || ''} ${s?.url || ''}`).join(' ').toLowerCase();
+  return /\bcricket\b/.test(cardText) || /\bcricket\b/.test(streamText);
 }
 
 function renderHeroCarousel() {
