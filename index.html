@@ -214,6 +214,8 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
 .tile{position:relative;background:linear-gradient(150deg,#141e33,#0e1524);border:1px solid var(--card-border);border-radius:16px;padding:18px;cursor:pointer;transition:.2s}
 .tileIcon{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;background:var(--accent);font-size:26px;margin-bottom:12px}
 
+.filter .fCount{margin-left:6px;padding:1px 6px;border-radius:10px;background:rgba(255,255,255,0.12);font-size:11px;font-weight:900}
+
 .tileBannerBox{position:relative;width:100%;aspect-ratio:16/9;border-radius:12px;overflow:hidden;margin-bottom:12px;background:#090e1a;border:1px solid rgba(255,255,255,0.12)}
 .tileBannerImg{display:block;width:100%;height:100%;object-fit:contain;background:#090e1a}
 .tileBannerBox .tileIcon{display:none;position:absolute;inset:0;margin:auto;width:54px;height:54px;border-radius:16px;place-items:center;background:var(--accent);font-size:26px}
@@ -354,6 +356,36 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
   .mobileNav{display:flex;position:fixed;bottom:0;left:0;right:0;background:#080b14fa;backdrop-filter:blur(15px);border-top:1px solid rgba(255,255,255,0.1);z-index:50;justify-content:space-around;padding:10px 4px calc(10px + env(safe-area-inset-bottom))}
   .mobileNav button{background:none;border:0;color:#94a3b8;font-size:11px;font-weight:700}.footer{padding-bottom:90px}
 }
+.top .right{gap:6px;min-width:0;flex-shrink:1}
+.top .search{width:155px;min-width:72px;padding:7px 12px;font-size:13px;flex:0 1 155px}
+.top #totalLiveViewersPill{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:3px 9px;min-width:38px;line-height:1.05;border-radius:12px}
+.top #totalLiveViewersPill i{font-size:10px}
+.top #totalLiveViewersCount{font-size:10px;font-weight:900}
+
+@media(max-width:768px){
+  body:not(.force-desktop-view) .top{height:56px;padding:0 3%;gap:6px}
+  body:not(.force-desktop-view) .brand{font-size:19px;letter-spacing:1px;flex-shrink:0}
+  body:not(.force-desktop-view) .top .right{gap:5px;min-width:0;flex-shrink:1}
+  body:not(.force-desktop-view) .top .search{width:88px;min-width:52px;padding:6px 9px;font-size:12px;flex:0 1 88px}
+  body:not(.force-desktop-view) .top #totalLiveViewersPill{padding:3px 7px;min-width:34px;border-radius:10px}
+  body:not(.force-desktop-view) .top #totalLiveViewersPill i{font-size:9.5px}
+  body:not(.force-desktop-view) .top #totalLiveViewersCount{font-size:9.5px}
+  body:not(.force-desktop-view) .tgBtn,
+  body:not(.force-desktop-view) .viewBadgeBtn,
+  body:not(.force-desktop-view) .shareBtn{width:28px;height:28px;font-size:12px}
+}
+
+@media(max-width:380px){
+  body:not(.force-desktop-view) .top{padding:0 8px;gap:4px}
+  body:not(.force-desktop-view) .brand{font-size:17px;letter-spacing:.5px}
+  body:not(.force-desktop-view) .top .search{width:64px;min-width:44px;padding:5px 8px;font-size:11px}
+  body:not(.force-desktop-view) .top #totalLiveViewersPill{padding:2px 6px;min-width:30px}
+  body:not(.force-desktop-view) .tgBtn,
+  body:not(.force-desktop-view) .viewBadgeBtn,
+  body:not(.force-desktop-view) .shareBtn{width:25px;height:25px;font-size:11px}
+  body:not(.force-desktop-view) .mobileNav button{font-size:10px;padding:0 2px}
+}
+
 </style>
 </head>
 <body>
@@ -440,12 +472,13 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
         <div class="sub">International, Domestic & T20 Leagues</div>
       </div>
     </div>
-    <div class="filters" id="cricketFilters">
-      <button class="filter active" data-filter="all">All</button>
-      <button class="filter" data-filter="live">Live</button>
-      <button class="filter" data-filter="upcoming">Upcoming</button>
-      <button class="filter" data-filter="finished">Finished</button>
-    </div>
+    <!-- 1. Cricket Arena -->
+<div class="filters" id="cricketFilters">
+  <button class="filter active" data-filter="all">All <span class="fCount" data-cat-count="cricket-all">0</span></button>
+  <button class="filter" data-filter="live">Live <span class="fCount" data-cat-count="cricket-live">0</span></button>
+  <button class="filter" data-filter="upcoming">Upcoming <span class="fCount" data-cat-count="cricket-upcoming">0</span></button>
+  <button class="filter" data-filter="finished">Finished <span class="fCount" data-cat-count="cricket-finished">0</span></button>
+</div>
     <div class="railOuter">
       <button class="scrollNavBtn left" id="cricketRailLeft" onclick="scrollRailByOne('cricketRail', -1)" title="Previous" disabled>‹</button>
       <div class="cardRail" id="cricketRail"><div class="notice">Fetching cricket events…</div></div>
@@ -460,12 +493,13 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
         <div class="sub">Leagues, Cups & International Football</div>
       </div>
     </div>
-    <div class="filters" id="footballFilters">
-      <button class="filter active" data-filter="all">All</button>
-      <button class="filter" data-filter="live">Live</button>
-      <button class="filter" data-filter="upcoming">Upcoming</button>
-      <button class="filter" data-filter="finished">Finished</button>
-    </div>
+    <!-- 2. Football Arena -->
+<div class="filters" id="footballFilters">
+  <button class="filter active" data-filter="all">All <span class="fCount" data-cat-count="football-all">0</span></button>
+  <button class="filter" data-filter="live">Live <span class="fCount" data-cat-count="football-live">0</span></button>
+  <button class="filter" data-filter="upcoming">Upcoming <span class="fCount" data-cat-count="football-upcoming">0</span></button>
+  <button class="filter" data-filter="finished">Finished <span class="fCount" data-cat-count="football-finished">0</span></button>
+</div>
     <div class="railOuter">
       <button class="scrollNavBtn left" id="footballRailLeft" onclick="scrollRailByOne('footballRail', -1)" title="Previous" disabled>‹</button>
       <div class="cardRail" id="footballRail"><div class="notice">Fetching football events…</div></div>
@@ -480,12 +514,13 @@ body.force-desktop-view .scoreSummary{grid-template-columns:repeat(2,minmax(0,1f
         <div class="sub">Combat, Racing, Tennis, Kabaddi & More</div>
       </div>
     </div>
-    <div class="filters" id="othersFilters">
-      <button class="filter active" data-filter="all">All</button>
-      <button class="filter" data-filter="live">Live</button>
-      <button class="filter" data-filter="upcoming">Upcoming</button>
-      <button class="filter" data-filter="finished">Finished</button>
-    </div>
+    <!-- 3. Other Sports -->
+<div class="filters" id="othersFilters">
+  <button class="filter active" data-filter="all">All <span class="fCount" data-cat-count="others-all">0</span></button>
+  <button class="filter" data-filter="live">Live <span class="fCount" data-cat-count="others-live">0</span></button>
+  <button class="filter" data-filter="upcoming">Upcoming <span class="fCount" data-cat-count="others-upcoming">0</span></button>
+  <button class="filter" data-filter="finished">Finished <span class="fCount" data-cat-count="others-finished">0</span></button>
+</div>
     <div class="railOuter">
       <button class="scrollNavBtn left" id="othersRailLeft" onclick="scrollRailByOne('othersRail', -1)" title="Previous" disabled>‹</button>
       <div class="cardRail" id="othersRail"><div class="notice">Loading other sports…</div></div>
@@ -2255,9 +2290,42 @@ function matchesSearchQuery(m) {
   const hay = `${m.title || ''} ${m.home || ''} ${m.away || ''} ${m.competition || ''} ${m.seriesName || ''} ${m.sport || ''}`.toLowerCase();
   return hay.includes(searchTerm);
 }
+function updateCategoryFilterCounts(searched) {
+  const groups = [
+    ['cricket', 'cricketFilters', searched.filter(m => m.sport === 'cricket')],
+    ['football', 'footballFilters', searched.filter(m => m.sport === 'football')],
+    ['others', 'othersFilters', searched.filter(m => m.sport !== 'cricket' && m.sport !== 'football')]
+  ];
+
+  groups.forEach(([prefix, filterId, list]) => {
+    const counts = {
+      all: list.length,
+      live: list.filter(m => m.status === 'live').length,
+      upcoming: list.filter(m => m.status !== 'live' && m.status !== 'finished').length,
+      finished: list.filter(m => m.status === 'finished').length
+    };
+
+    Object.entries(counts).forEach(([key, val]) => {
+      const span = document.querySelector(`[data-cat-count="${prefix}-${key}"]`);
+      if (span) {
+        span.textContent = String(val);
+        return;
+      }
+      const btn = document.querySelector(`#${filterId} button[data-filter="${key}"]`);
+      if (btn) {
+        const created = document.createElement('span');
+        created.className = 'fCount';
+        created.dataset.catCount = `${prefix}-${key}`;
+        created.textContent = String(val);
+        btn.appendChild(created);
+      }
+    });
+  });
+}
 
 function renderAll() {
   const searched = matches.filter(m => matchesSearchQuery(m) && (m.streams?.length || 0) > 0);
+  updateCategoryFilterCounts(searched);
 
   const liveAll = sortMatchesCategoryAndChronological(searched.filter(m => m.status === 'live'));
   $('liveCount').textContent = `${liveAll.length} LIVE`;
