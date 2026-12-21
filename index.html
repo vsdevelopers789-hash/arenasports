@@ -462,6 +462,15 @@ body.force-mobile-view .top .search:focus{
   padding:6px 10px;
   font-size:11.5px;
 }
+
+.railBtn, .scrollBtn, [data-scroll-dir]{
+  touch-action:manipulation;
+  user-select:none;
+  -webkit-user-select:none;
+}
+.cardRail, .rail{
+  scroll-behavior:auto;
+}
 </style>
 </head>
 <body>
@@ -5380,6 +5389,92 @@ function renderActiveScoreTabView(m) {
     renderMatchDetails();
   }
 }
+
+(function enableHoldScrollOnRails() {
+  const SCROLL_SPEED = 18; // px per frame (~1080px/sec at 60fps; speed kavali ante 24 cheyandi)
+  let holdTimer = null;
+  let activeBtn = null;
+  let didHoldScroll = false;
+
+  function findRailForButton(btn) {
+    const wrap = btn.closest('.railWrap, .carouselWrap, .section, .categoryBlock') || btn.parentElement;
+    if (!wrap) return null;
+    return wrap.querySelector('.cardRail, .rail, .matchesRow, .scrollRow, [data-rail]');
+  }
+
+  function isPrevButton(btn) {
+    const cls = (btn.className || '').toLowerCase();
+    const label = `${btn.getAttribute('aria-label') || ''} ${btn.title || ''} ${btn.dataset.dir || ''}`.toLowerCase();
+    return /prev|left|back/.test(cls) || /prev|left|back/.test(label);
+  }
+
+  function isScrollArrow(btn) {
+    if (!btn) return false;
+    const cls = (btn.className || '').toLowerCase();
+    return /railbtn|scrollbtn|navbtn|arrow|slider/.test(cls) || btn.hasAttribute('data-scroll-dir');
+  }
+
+  function stopHoldScroll() {
+    if (holdTimer) {
+      cancelAnimationFrame(holdTimer);
+      holdTimer = null;
+    }
+    activeBtn = null;
+  }
+
+  function startHoldScroll(btn) {
+    const rail = findRailForButton(btn);
+    if (!rail) return;
+
+    stopHoldScroll();
+    activeBtn = btn;
+    didHoldScroll = false;
+
+    const dir = btn.dataset.scrollDir === 'right'
+      ? 1
+      : btn.dataset.scrollDir === 'left'
+        ? -1
+        : (isPrevButton(btn) ? -1 : 1);
+
+    const startTime = performance.now();
+
+    const step = (now) => {
+      if (!activeBtn) return;
+      const elapsed = now - startTime;
+      if (elapsed > 140) {
+        didHoldScroll = true;
+        const accel = Math.min(2.2, 1 + (elapsed - 140) / 900);
+        rail.scrollLeft += dir * SCROLL_SPEED * accel;
+      }
+      holdTimer = requestAnimationFrame(step);
+    };
+
+    holdTimer = requestAnimationFrame(step);
+  }
+
+  document.addEventListener('pointerdown', (e) => {
+    const btn = e.target.closest('button, a');
+    if (!isScrollArrow(btn)) return;
+    startHoldScroll(btn);
+  }, { passive: true });
+
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('button, a');
+    if (!isScrollArrow(btn)) return;
+    if (didHoldScroll) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      didHoldScroll = false;
+    }
+  }, true);
+
+  ['pointerup', 'pointercancel', 'pointerleave', 'blur'].forEach((ev) => {
+    window.addEventListener(ev, stopHoldScroll, { passive: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopHoldScroll();
+  });
+})();
 
 wire();
 loadSources();
