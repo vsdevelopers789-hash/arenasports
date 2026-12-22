@@ -553,6 +553,63 @@ export default {
 
       return json({ error: "Viewer endpoint not found" }, 404);
     }
+	
+	
+// TELEGRAM TEST API
+if (reqUrl.pathname === "/api/telegram/test") {
+  if (request.method !== "POST") {
+    return json({ error: "POST method required" }, 405);
+  }
+
+  try {
+    const body = await request.json();
+
+    if (!env.TG_TEST_SECRET ||
+        body.secret !== env.TG_TEST_SECRET) {
+      return json({ error: "Unauthorized" }, 401);
+    }
+
+    if (!env.TG_BOT_TOKEN || !env.TG_CHAT_ID) {
+      return json({ error: "Telegram credentials missing" }, 500);
+    }
+
+    const telegramRes = await fetch(
+      `https://api.telegram.org/bot${env.TG_BOT_TOKEN}/sendMessage`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          chat_id: env.TG_CHAT_ID,
+          text: "✅ ARENA Telegram Bot Connected Successfully!\n\nYour Telegram alerts are ready.",
+          disable_web_page_preview: true
+        })
+      }
+    );
+
+    const result = await telegramRes.json();
+
+    if (!telegramRes.ok || !result.ok) {
+      return json({
+        ok: false,
+        error: result.description || "Telegram message failed"
+      }, 502);
+    }
+
+    return json({
+      ok: true,
+      message: "Telegram test message sent successfully"
+    });
+
+  } catch (error) {
+    return json({
+      ok: false,
+      error: error.message || "Telegram test failed"
+    }, 500);
+  }
+}
+
 
     // Worker Route: GET /api/cricket/hub?id={matchId}
     if (reqUrl.pathname === "/api/cricket/hub") {
