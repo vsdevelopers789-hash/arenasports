@@ -1523,6 +1523,8 @@ function splitSeriesAndTwoTeams(rawTitle, rawHome, rawAway, rawSeries, sourceNam
   return { competition: series || sourceName, seriesName: series || fullTitle, home: home || cleanTeamNameOnly(fullTitle) || fullTitle, away: away || '' };
 }
 
+const FOOTBALL_SPORT_RE = /\b(football|soccer|epl|premier\s*league|la\s*liga|bundesliga|serie\s*a|ligue\s*1|uefa|champions\s*league|europa|conference\s*league|fifa|isl|indian\s*super\s*league|i-?league|mls|copa|afc|eredivisie|primeira|carabao|fa\s*cup|efl|fc\b|sc\b|cf\b|athletic|united|city|real\s+madrid|barcelona|arsenal|chelsea|liverpool|manchester|tottenham|bayern|psg|juventus|inter\s*milan|ac\s*milan|mohun\s*bagan|east\s*bengal|fc\s*goa|bengaluru\s*fc|mumbai\s*city|kerala\s*blasters)\b/i;
+
 function normalize(o, source) {
   const info = o.matchInfo || o.match_info || o.event || o;
   let rawTitle = String(first(o, ['match_name', 'event_name', 'fixture', 'matchTitle', 'eventName', 'title', 'name', 'tour_name']) || first(info, ['matchDesc', 'matchName', 'type']) || 'Sports Event').replace(/^[\s\-–—:|]+/, '').trim();
@@ -1535,11 +1537,16 @@ function normalize(o, source) {
 
   let rawSport = String(first(info, ['sport', 'category', 'game', 'event_type']) || first(o, ['sport', 'category', 'cat', 'event_category_name']) || source.kind || '').toLowerCase();
   const combinedHay = `${rawSport} ${rawTitle.toLowerCase()} ${competition.toLowerCase()}`;
-  let sport = /cricket|ipl|wpl|bbl|psl|bpl|cpl|ilt20|sa20|t20|test|odi|willow|ranji|shield|trophy/.test(combinedHay)
-    ? 'cricket'
-    : /football|soccer|premier league|la liga|bundesliga|serie a|ligue 1|uefa|champions league|fifa/.test(combinedHay)
-      ? 'football'
-      : source.kind === 'football' ? 'football' : source.kind === 'cricket' ? 'cricket' : 'other';
+
+  let sport = (source.kind === 'football')
+    ? 'football'
+    : /cricket|ipl|wpl|bbl|psl|bpl|cpl|ilt20|sa20|t20|test|odi|willow|ranji|shield|trophy/.test(combinedHay)
+      ? 'cricket'
+      : FOOTBALL_SPORT_RE.test(combinedHay)
+        ? 'football'
+        : source.kind === 'cricket'
+          ? 'cricket'
+          : 'other';
 
   let dt = first(info, ['startTimeIST', 'startDate', 'start_date', 'date', 'start_time', 'startTime', 'match_date', 'timestamp']) || first(o, ['startTimeIST', 'startDate', 'start_date', 'date', 'timestamp', 'time']);
   const parsedMs = parseAnyDateToMs(dt, typeof dt === 'string' ? dt : '');
@@ -1558,7 +1565,10 @@ function normalize(o, source) {
     if (info[prop]) extractAllStreamsDeep(info[prop], source.name, streams, new Set(), matchDrm);
   });
 
-  [o.stream_url, o.stream_url1, o.stream_link, o.playback_url, o.dai_url, o.url, o.manifest, o.link].forEach((u, i) => {
+  [
+    o.stream_url, o.stream_url1, o.stream_link, o.playback_url, o.dai_url, o.url, o.manifest, o.link,
+    o.m3u8, o.mpd, o.playUrl, o.streamUrl, o.channel_url, o.video_url
+  ].forEach((u, i) => {
     if (u) {
       const p = parseStreamEntry(u, `${source.name} HD ${i + 1}`, matchDrm);
       if (p && !streams.some(x => (x.url || x.rawUrl) === (p.url || p.rawUrl))) streams.push(p);
@@ -1588,9 +1598,9 @@ function normalize(o, source) {
   };
 }
 
-const STREAM_ONLY_CARD_RE = /\b(eurosport|fancode|hotstar|sonyliv|cricfy|star\s*sports|sony\s*sports|willow|ptv|tnt|sky\s*sports|bein|jiocinema|tapmad|server\s*\d*|hd\s*server|backup|mirror|stream\s*\d*|channel\s*\d*|m3u8|mpd|aq|hin|eng|tam|tel)\b/i;
+const STREAM_ONLY_CARD_RE = /\b(eurosport|fancode|hotstar|sonyliv|cricfy|star\s*sports|sony\s*sports|willow|ptv|tnt|sky\s*sports|bein|jiocinema|server\s*\d*|hd\s*server|backup|mirror|stream\s*\d*|channel\s*\d*|m3u8|mpd)\b/i;
 
-function isStreamOnlyEntry(obj, item) {
+function isStreamOnlyEntry(obj, item, source) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return true;
 
   const title = String(item?.title || '').trim();
@@ -1600,14 +1610,16 @@ function isStreamOnlyEntry(obj, item) {
   const hasVs = /\b(vs\.?|v|versus)\b/i.test(title);
   const hasSchedule = Boolean(item?.date || item?.rawTimeText);
 
-  // Real match/fixture (two teams or explicit vs) always stays
   if (away || hasVs) return false;
 
-  // Legit solo sports events (WWE, UFC, F1, MotoGP, Tennis, Golf) stay
+  if (source?.kind === 'football' || item?.sport === 'football') {
+    if (/^(m3u8|mpd|hls|dash|live\s*tv|hd|server\s*\d*|hd\s*server)$/i.test(title)) return true;
+    return false;
+  }
+
   const isLegitSoloEvent = /\b(wwe|raw|smackdown|ufc|f1|formula\s*1|motogp|grand\s*prix|boxing|tennis|golf)\b/i.test(`${title} ${comp}`);
   if (isLegitSoloEvent && !/^(cricfy|eurosport|fancode|hotstar|tapmad)\b/i.test(title)) return false;
 
-  // Single-URL stream/server/format entry without teams & schedule is NOT a match card
   const singleUrl = first(obj, ['link', 'url', 'stream_url', 'playback_url', 'manifest', 'dai_url', 'proxied_url', 'm3u8', 'mpd']);
   const hasNestedStreams = Boolean(obj.streams || obj.CnpTV || obj.auto_streams || obj.streaming_links || obj.sources || obj.channels);
   if (!hasNestedStreams && singleUrl && !hasSchedule) return true;
@@ -1631,7 +1643,7 @@ function deepCollect(root, source, out = [], depth = 0, insideStreams = false) {
 
   if (!insideStreams && (title || hasStream)) {
     const item = normalize(root, source);
-    if (!isStreamOnlyEntry(root, item) && (item.streams.length > 0 || item.away || item.title)) {
+    if (!isStreamOnlyEntry(root, item, source) && (item.streams.length > 0 || item.away || item.title)) {
       out.push(item);
     }
   }
@@ -2488,20 +2500,27 @@ function updateCategoryFilterCounts(searched) {
 }
 
 function renderAll() {
-  const searched = matches.filter(m => matchesSearchQuery(m) && (m.streams?.length || 0) > 0);
-  updateCategoryFilterCounts(searched);
+  const queryMatched = matches.filter(m => matchesSearchQuery(m));
+  const withStreams = queryMatched.filter(m => (m.streams?.length || 0) > 0);
+  updateCategoryFilterCounts(queryMatched);
 
-  const liveAll = sortMatchesCategoryAndChronological(searched.filter(m => m.status === 'live'));
+  const liveAll = sortMatchesCategoryAndChronological(withStreams.filter(m => m.status === 'live'));
   $('liveCount').textContent = `${liveAll.length} LIVE`;
   $('liveRail').innerHTML = liveAll.length ? liveAll.map(matchCard).join('') : '<div class="notice">No live matches at this moment.</div>';
 
-  const cricketOnly = sortMatchesCategoryAndChronological(searched.filter(m => m.sport === 'cricket' && (activeCricketFilter === 'all' || m.status === activeCricketFilter)));
+  const cricketOnly = sortMatchesCategoryAndChronological(
+    queryMatched.filter(m => m.sport === 'cricket' && (activeCricketFilter === 'all' || m.status === activeCricketFilter))
+  );
   $('cricketRail').innerHTML = cricketOnly.length ? cricketOnly.map(matchCard).join('') : '<div class="notice">No cricket fixtures found.</div>';
 
-  const footballOnly = sortMatchesCategoryAndChronological(searched.filter(m => m.sport === 'football' && (activeFootballFilter === 'all' || m.status === activeFootballFilter)));
+  const footballOnly = sortMatchesCategoryAndChronological(
+    queryMatched.filter(m => m.sport === 'football' && (activeFootballFilter === 'all' || m.status === activeFootballFilter))
+  );
   $('footballRail').innerHTML = footballOnly.length ? footballOnly.map(matchCard).join('') : '<div class="notice">No football fixtures found.</div>';
 
-  const othersOnly = sortMatchesCategoryAndChronological(searched.filter(m => m.sport !== 'cricket' && m.sport !== 'football' && (activeOthersFilter === 'all' || m.status === activeOthersFilter)));
+  const othersOnly = sortMatchesCategoryAndChronological(
+    queryMatched.filter(m => m.sport !== 'cricket' && m.sport !== 'football' && (activeOthersFilter === 'all' || m.status === activeOthersFilter))
+  );
   $('othersRail').innerHTML = othersOnly.length ? othersOnly.map(matchCard).join('') : '<div class="notice">No other sport fixtures found.</div>';
 
   bindRailScrollListeners();
