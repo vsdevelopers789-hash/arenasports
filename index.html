@@ -1364,6 +1364,14 @@ function proxy(url) {
   if (url.startsWith('https://asp1.lovable.app') || url.startsWith(WORKER)) return url;
   return WORKER + '/api/proxy?url=' + encodeURIComponent(url);
 }
+const RELAY_PROXY_BASE = 'https://asp1.lovable.app/api/proxy?u=';
+
+function getRelayProxyUrl(rawUrl) {
+  const clean = String(rawUrl || '').split('|')[0].trim();
+  if (!clean) return '';
+  if (clean.startsWith(RELAY_PROXY_BASE)) return clean;
+  return RELAY_PROXY_BASE + encodeURIComponent(clean);
+}
 function api(url) { return WORKER + '/api/fetch?url=' + encodeURIComponent(url); }
 function scrollToId(id) { $(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 function first(o, keys) {
@@ -2151,6 +2159,35 @@ async function autoRefreshLiveCardScores() {
   try { await loadScoreboardFeeds(); renderAll(); } catch (_) {}
 }
 
+const MATCHES_CACHE_KEY = 'arena_matches_snapshot_v1';
+const NEWS_CACHE_KEY = 'arena_news_snapshot_v1';
+
+function saveMatchesSnapshot(list) {
+  try {
+    if (!Array.isArray(list) || !list.length) return;
+    const slim = list.map(m => ({
+      ...m,
+      date: m.date instanceof Date ? m.date.toISOString() : m.date,
+      endedAt: m.endedAt instanceof Date ? m.endedAt.toISOString() : m.endedAt
+    }));
+    localStorage.setItem(MATCHES_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), matches: slim }));
+  } catch (_) {}
+}
+
+function loadMatchesSnapshot() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(MATCHES_CACHE_KEY) || 'null');
+    if (!raw || !Array.isArray(raw.matches) || !raw.matches.length) return null;
+    const restored = raw.matches.map(m => ({
+      ...m,
+      date: m.date ? new Date(m.date) : null,
+      endedAt: m.endedAt ? new Date(m.endedAt) : null
+    }));
+    return { savedAt: raw.savedAt || 0, matches: restored };
+  } catch (_) {
+    return null;
+  }
+}
 async function loadSources() {
   let results = await Promise.allSettled(SOURCES.map(async s => {
     const ctl = new AbortController();
@@ -2166,26 +2203,48 @@ async function loadSources() {
   let allCollected = [];
   results.forEach(r => { if (r.status === 'fulfilled') allCollected.push(...r.value.items); });
 
-  matches = smartMergeMatches(allCollected);
-  try { await loadScoreboardFeeds(); } catch (e) {}
-
-  matches.forEach(m => {
-    m.logo1 = resolveTeamOrCountryLogo(m.home, m.logo1);
-    if (m.away) m.logo2 = resolveTeamOrCountryLogo(m.away, m.logo2);
-    if (m.status === 'finished') m.endedAt = getActualMatchEndedDate(m);
-  });
-
-  matches = sortMatchesCategoryAndChronological(matches);
-  renderAll();
-  if (activeMatchObj) {
-    const refreshedActive = matches.find(x => x.id === activeMatchObj.id);
-    if (refreshedActive) silentSyncActiveMatchStreams(refreshedActive);
-  }
-  renderHeroCarousel();
-  handleDirectUrlRouting();
-
   const okCount = results.filter(x => x.status === 'fulfilled').length;
-  $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
+  const freshMatches = smartMergeMatches(allCollected);
+
+  if (freshMatches.length > 0) {
+    matches = freshMatches;
+    try { await loadScoreboardFeeds(); } catch (e) {}
+
+    matches.forEach(m => {
+      m.logo1 = resolveTeamOrCountryLogo(m.home, m.logo1);
+      if (m.away) m.logo2 = resolveTeamOrCountryLogo(m.away, m.logo2);
+      if (m.status === 'finished') m.endedAt = getActualMatchEndedDate(m);
+    });
+
+    matches = sortMatchesCategoryAndChronological(matches);
+    saveMatchesSnapshot(matches);
+    renderAll();
+
+    if (activeMatchObj) {
+      const refreshedActive = matches.find(x => x.id === activeMatchObj.id);
+      if (refreshedActive) silentSyncActiveMatchStreams(refreshedActive);
+    }
+
+    renderHeroCarousel();
+    handleDirectUrlRouting();
+    $('syncStatus').textContent = `${matches.length} unique fixtures • ${okCount}/${SOURCES.length} sources linked • Live auto-refresh active`;
+    return;
+  }
+
+  // Worker limit exceed / feeds fail అయినప్పుడు last saved snapshot ని hold చేస్తుంది
+  const cached = loadMatchesSnapshot();
+  if (cached && cached.matches.length) {
+    matches = sortMatchesCategoryAndChronological(cached.matches);
+    renderAll();
+    renderHeroCarousel();
+    handleDirectUrlRouting();
+    const minsAgo = Math.max(1, Math.round((Date.now() - cached.savedAt) / 60000));
+    $('syncStatus').textContent = `Worker quota/feed paused • Holding last saved data (${minsAgo}m ago) • Will auto-refresh`;
+    return;
+  }
+
+  // Fresh data లేదు, cache కూడా లేనప్పుడు మాత్రమే
+  $('syncStatus').textContent = `Feeds temporarily unavailable • Retrying…`;
 }
 
 function parsePipeStreamParams(streamObj) {
@@ -2215,7 +2274,7 @@ function parsePipeStreamParams(streamObj) {
     if (!params.get('drmLicense')) params.set('drmLicense', apiKey);
   }
 
-  const cookie = params.get('cookie') || '';
+  const cookie = params.get('cookie') || streamObj?.jioCookie || '';
   const ua = params.get('User-agent') || params.get('user-agent') || '';
   const origin = params.get('origin') || '';
   const referer = params.get('Referer') || params.get('referer') || '';
@@ -2224,8 +2283,12 @@ function parsePipeStreamParams(streamObj) {
   const clearKeys = {};
   if (drmLicense && drmLicense.includes(':')) {
     drmLicense.split(',').forEach(entry => {
-      const [kid, key] = entry.split(':').map(s => s.trim().replace(/-/g, ''));
-      if (kid && key) clearKeys[kid] = key;
+      const [kidRaw, keyRaw] = entry.split(':');
+      const kid = (kidRaw || '').trim().replace(/-/g, '').toLowerCase();
+      const key = (keyRaw || '').trim().replace(/-/g, '').toLowerCase();
+      if (/^[0-9a-f]{16,}$/.test(kid) && /^[0-9a-f]{16,}$/.test(key)) {
+        clearKeys[kid] = key;
+      }
     });
   }
 
@@ -2237,9 +2300,11 @@ function parsePipeStreamParams(streamObj) {
 
   const proxyUrl = `${WORKER}/api/proxy?${proxyParams.toString()}`;
   const isMpd = String(streamObj?.type || '').toLowerCase() === 'mpd' || /\.mpd(\?|$)/i.test(baseUrl);
-  const isOpenDirectHls = !isMpd && /fancode\.com|tapmad\.com/i.test(baseUrl) && !cookie && !Object.keys(clearKeys).length;
-  const isProtectedHost = /hotstar\.com|jio\.com|jiotv/i.test(baseUrl);
-  const preferDirect = isOpenDirectHls || (!isMpd && !isProtectedHost && !cookie && !Object.keys(clearKeys).length);
+  const hasKeys = Object.keys(clearKeys).length > 0;
+  const isTapmad = /tapmad\.com/i.test(baseUrl);
+  const isHotstarOrJio = /hotstar\.com|jio\.com|jiotv/i.test(baseUrl);
+  const isOpenDirectHls = !isMpd && !cookie && !hasKeys && !isHotstarOrJio && /fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(baseUrl);
+  const preferDirect = !isTapmad && !isHotstarOrJio && (isOpenDirectHls || (!isMpd && !cookie && !hasKeys));
 
   return {
     baseUrl,
@@ -2248,7 +2313,7 @@ function parsePipeStreamParams(streamObj) {
     preferDirect,
     isMpd,
     clearKeys,
-    hasAuthOrDrm: Boolean(cookie || Object.keys(clearKeys).length)
+    hasAuthOrDrm: Boolean(cookie || hasKeys)
   };
 }
 
@@ -3416,16 +3481,18 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
     switchToIframe(cleanUrl, streamTitle); return;
   }
 
-  let playTargetUrl = cleanUrl;
-  if (!isDash) {
-    if (isSony || activeChannelProvider === 'sony') {
-      playTargetUrl = 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl);
-    } else if (/fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl)) {
-      playTargetUrl = cleanUrl;
-    } else {
-      playTargetUrl = proxy(cleanUrl);
-    }
+  const isRelayHost = /tapmad\.com|hotstar\.com|jio\.com|jiotv/i.test(cleanUrl);
+  // 1. Hotstar / Tapmad ni relay proxy ki force cheyakandi (403/475 loop aapadaniki)
+let playTargetUrl = cleanUrl;
+if (!isDash) {
+  if (isSony || activeChannelProvider === 'sony') {
+    playTargetUrl = getRelayProxyUrl(cleanUrl);
+  } else if (/fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl)) {
+    playTargetUrl = cleanUrl;
+  } else {
+    playTargetUrl = proxy(cleanUrl);
   }
+}
 
   const video = document.createElement('video');
   video.id = 'main-video'; video.autoplay = true; video.controls = false; video.playsInline = true;
@@ -3694,7 +3761,11 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
       try {
         await player.load(cleanUrl);
       } catch (_) {
-        await player.load(proxy(cleanUrl));
+        try {
+          await player.load(getRelayProxyUrl(cleanUrl));
+        } catch (__) {
+          await player.load(proxy(cleanUrl));
+        }
       }
       tryStartWhenBuffered();
       video.play().catch(() => {});
@@ -3714,10 +3785,12 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
   if (isHls) {
     if (typeof Hls !== 'undefined' && Hls.isSupported()) {
       const isDirectFriendly = /fancode\.com|akamaized\.net|msnetworks\.net|cloudfront\.net|aiv-cdn\.net/i.test(cleanUrl);
-      const initialHlsUrl = (isSony || activeChannelProvider === 'sony')
-        ? 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(cleanUrl)
+      const initialHlsUrl = (isSony || activeChannelProvider === 'sony' || isRelayHost)
+        ? getRelayProxyUrl(cleanUrl)
         : (isDirectFriendly ? cleanUrl : proxy(cleanUrl));
-      const fallbackHlsUrl = isDirectFriendly ? proxy(cleanUrl) : cleanUrl;
+      const fallbackHlsUrl = initialHlsUrl.includes('asp1.lovable.app')
+        ? proxy(cleanUrl)
+        : (isDirectFriendly ? proxy(cleanUrl) : cleanUrl);
       let triedFallback = false;
 
       const attachHls = (srcToLoad) => {
@@ -3755,7 +3828,7 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
           xhrSetup: (xhr, reqUrl) => {
             xhr.withCredentials = false;
             if (srcToLoad.includes('asp1.lovable.app') && !reqUrl.includes('asp1.lovable.app')) {
-              xhr.open('GET', 'https://asp1.lovable.app/api/proxy?u=' + encodeURIComponent(reqUrl), true);
+              xhr.open('GET', getRelayProxyUrl(reqUrl), true);
             }
             Object.entries(requestHeaders || {}).forEach(([k, v]) => {
               if (!/^(cookie|user-agent|referer|origin|host|content-length)$/i.test(k)) {
@@ -3784,19 +3857,28 @@ async function startUniversalCustomPlayer(rawStreamUrl, streamTitle, requestHead
             return;
           }
 
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            networkRecoveries++;
-            if (!hasStartedPlayingOnce && !triedFallback && fallbackHlsUrl && srcToLoad !== fallbackHlsUrl && data.response?.code !== 403) {
-              triedFallback = true;
-              attachHls(fallbackHlsUrl);
-              return;
-            }
-            try { hlsInst.startLoad(); } catch (_) {}
-            if (!hasStartedPlayingOnce && networkRecoveries >= 3) {
-              tryNextAvailableStream('HLS network slow/unavailable', STREAM_FAILOVER_DELAY_MS);
-            }
-            return;
-          }
+          // 2. HLS 403/475 vasthe retry cheyakunda ventane next server ki failover
+if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+  const code = Number(data.response?.code || 0);
+  if (code === 403 || code === 401 || code === 475) {
+    failedStreamUrls.add(rawStreamUrl);
+    if (!hasStartedPlayingOnce) {
+      tryNextAvailableStream(`Server blocked (${code})`, 300);
+    }
+    return;
+  }
+  networkRecoveries++;
+  if (!hasStartedPlayingOnce && !triedFallback && fallbackHlsUrl && srcToLoad !== fallbackHlsUrl) {
+    triedFallback = true;
+    attachHls(fallbackHlsUrl);
+    return;
+  }
+  try { hlsInst.startLoad(); } catch (_) {}
+  if (!hasStartedPlayingOnce && networkRecoveries >= 3) {
+    tryNextAvailableStream('HLS network slow/unavailable', 1500);
+  }
+  return;
+}
 
           if (!hasStartedPlayingOnce) {
             tryNextAvailableStream('HLS stream unavailable', STREAM_FAILOVER_DELAY_MS);
