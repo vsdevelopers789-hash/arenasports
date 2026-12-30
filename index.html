@@ -1695,22 +1695,66 @@ function sortMatchesCategoryAndChronological(list) {
 }
 
 
+function getNormalizedStreamKey(st) {
+  const raw = String(st?.rawUrl || st?.url || '').split('|')[0].trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw);
+    return `${u.hostname.toLowerCase()}${u.pathname.toLowerCase()}`;
+  } catch (_) {
+    return raw.toLowerCase().split('?')[0];
+  }
+}
+
+function getEventSignature(m) {
+  const series = normSeries(m.competition || m.seriesName || '');
+  const title = normSeries(m.title || '');
+  const slug = normSeries(m.slug || m.id || '');
+  return { series, title, slug };
+}
+
+function hasSharedStream(a, b) {
+  const aKeys = new Set((a.streams || []).map(getNormalizedStreamKey).filter(Boolean));
+  if (!aKeys.size) return false;
+  return (b.streams || []).some(st => aKeys.has(getNormalizedStreamKey(st)));
+}
+
 function isSameFixture(a, b) {
   const aA = normTeam(a.home), aB = normTeam(a.away);
   const bA = normTeam(b.home), bB = normTeam(b.away);
-  if (!aA || !aB || !bA || !bB) return false;
-  const sameTeams = (aA === bA && aB === bB) || (aA === bB && aB === bA);
-  if (!sameTeams) return false;
-  if (a.status === 'live' || b.status === 'live') return true;
-  const extractMatchNum = (str) => {
-    const m = String(str || '').match(/\b(\d+)(?:st|nd|rd|th)?\s*(?:match|t20|odi|test)?\b/i);
-    return m ? m[1] : null;
-  };
-  const numA = extractMatchNum(a.title) || extractMatchNum(a.competition);
-  const numB = extractMatchNum(b.title) || extractMatchNum(b.competition);
-  if (numA && numB && numA === numB) return true;
-  if (a.date && b.date) return (Math.abs(a.date.getTime() - b.date.getTime()) / 3600000) < 28;
-  return true;
+
+  if (aA && aB && bA && bB) {
+    const sameTeams = (aA === bA && aB === bB) || (aA === bB && aB === bA);
+    if (!sameTeams) return false;
+    if (a.status === 'live' || b.status === 'live') return true;
+    const extractMatchNum = (str) => {
+      const m = String(str || '').match(/\b(\d+)(?:st|nd|rd|th)?\s*(?:match|t20|odi|test)?\b/i);
+      return m ? m[1] : null;
+    };
+    const numA = extractMatchNum(a.title) || extractMatchNum(a.competition);
+    const numB = extractMatchNum(b.title) || extractMatchNum(b.competition);
+    if (numA && numB && numA === numB) return true;
+    if (a.date && b.date) return (Math.abs(a.date.getTime() - b.date.getTime()) / 3600000) < 28;
+    return true;
+  }
+
+  // Single-team / tournament / trophy cards (e.g., D3 T20 Trophy across JSONs)
+  const sigA = getEventSignature(a);
+  const sigB = getEventSignature(b);
+  const sameName =
+    (sigA.title && sigA.title === sigB.title) ||
+    (sigA.slug && sigA.slug === sigB.slug) ||
+    (sigA.series && sigA.series === sigB.series && sigA.series.length >= 6);
+
+  if (sameName && (a.sport === b.sport || hasSharedStream(a, b))) {
+    return true;
+  }
+
+  if (hasSharedStream(a, b) && (a.sport === b.sport) && (sigA.title === sigB.title || sigA.series === sigB.series)) {
+    return true;
+  }
+
+  return false;
 }
 
 function isBannerPlaceholder(url) {
@@ -1740,10 +1784,16 @@ function smartMergeMatches(rawList) {
       return;
     }
 
+    const existingStreamKeys = new Set((existing.streams || []).map(getNormalizedStreamKey).filter(Boolean));
     (m.streams || []).forEach(st => {
       const u = (st.url || st.rawUrl || '').trim();
-      if (u && !existing.streams.some(x => (x.url || x.rawUrl || '').trim() === u)) {
+      const key = getNormalizedStreamKey(st);
+      if (!u) return;
+      const dupExact = existing.streams.some(x => (x.url || x.rawUrl || '').trim() === u);
+      const dupKey = key && existingStreamKeys.has(key);
+      if (!dupExact && !dupKey) {
         existing.streams.push(st);
+        if (key) existingStreamKeys.add(key);
       }
     });
 
@@ -1767,6 +1817,9 @@ function smartMergeMatches(rawList) {
     const compB = String(m.competition || '');
     if (compB.length > compA.length && !/^(ary?an|fancode|sonyliv|world sports)$/i.test(compB.trim())) {
       existing.competition = compB;
+    }
+    if (/^(ary?an|fancode|sonyliv|world sports|all in one)$/i.test(String(existing.home || '').trim()) && m.title) {
+      existing.home = cleanTeamNameOnly(m.title) || m.title;
     }
   });
   return merged;
