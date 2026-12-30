@@ -992,18 +992,14 @@ if (typeof shaka !== 'undefined' && shaka.polyfill) shaka.polyfill.installAll();
 
 const SOURCES = [
   ['ARYAN Willow', 'https://raw.githubusercontent.com/ARYANBHAIcool/aryanstreams2/main/data/willow.json', 'cricket'],
-  ['Sonu Willow v5', 'https://sonujson-v5.pages.dev/Data/willow.json', 'cricket'],
-  ['Sonu Willow v7', 'https://sonujson-v7.pages.dev/Data/willow.json', 'cricket'],
   ['SRH Live Sports', 'https://raw.githubusercontent.com/srhady/willow-event/refs/heads/main/live_sports.json', 'all'],
-  ['Sonu Football', 'https://sonujson-v7.pages.dev/Data/events/football.json', 'football'],
-  ['Sonu Cricket', 'https://sonujson-v7.pages.dev/Data/events/cricket.json', 'cricket'],
-  ['Sonu All-in-One', 'https://sonujson-v6.pages.dev/Data/events/allinone.json', 'all'],
   ['FanCode', 'https://raw.githubusercontent.com/kajju027/Fancode-Events-Json/refs/heads/main/fancode.json', 'all'],
   ['World Sports', 'https://matchdekho.in/api/world-sports.json', 'all'],
   ['SonyLiv', 'https://raw.githubusercontent.com/kajju027/SonyLiv-Events-Json/refs/heads/main/sonyliv.json', 'all'],
   ['Aryan Sports', 'https://aryanstreamspro.pages.dev/api/sports', 'all'],
-  ['Crickcast', 'https://crickcast-tv.pages.dev/id.json', 'all']
+  ['Crickcast', 'https://crickcast-tv.pages.dev/id.json', 'all'],
 	['Sonu Willow v10', 'https://json-v10.pages.dev/Data/events/allinone.json', 'all'],
+
 	['All in One', 'https://raw.githubusercontent.com/sm-monirulislam/Upcoming-and-Live-Sports-Data/main/Sports_data.json', 'all']
 ];
 
@@ -1590,21 +1586,53 @@ function normalize(o, source) {
   };
 }
 
-function deepCollect(root, source, out = [], depth = 0) {
+function isStreamOnlyEntry(root, titleText) {
+  const t = String(titleText || '').trim().toLowerCase();
+  if (!t) return true;
+  if (/^(m3u8|mpd|hls|dash|stream\s*\d*|server\s*\d*|link\s*\d*|hd|sd|fhd|4k)$/i.test(t)) return true;
+  if (/\b(a sports|eurosport|willow|ptv sports|tnt sports|sky sports|ten sports|sony liv|fancode|star sports)\b/i.test(t) && !/\b(vs\.?|v\b|versus|live match|final|semi|t20|odi|test)\b/i.test(t)) {
+    // Only treat as standalone stream if it has no team-vs-team fixture info
+    const info = root?.matchInfo || root?.match_info || root?.event || root;
+    const hasTeams = Boolean(
+      first(info, ['team1', 'team_a', 'home_team', 'homeTeam', 'team_1', 'home']) &&
+      first(info, ['team2', 'team_b', 'away_team', 'awayTeam', 'team_2', 'away'])
+    );
+    if (!hasTeams) return true;
+  }
+  return false;
+}
+
+function deepCollect(root, source, out = [], depth = 0, insideStreamArray = false) {
   if (!root || typeof root !== 'object' || depth > 12) return out;
   if (Array.isArray(root)) {
-    for (const x of root) deepCollect(x, source, out, depth + 1);
+    for (const x of root) deepCollect(x, source, out, depth + 1, insideStreamArray);
     return out;
   }
+
   const info = root.matchInfo || root.match_info || root.event || root;
   const title = first(root, ['match_name', 'event_name', 'fixture', 'matchTitle', 'eventName', 'title', 'name', 'tour_name']) || first(info, ['matchDesc', 'matchName', 'title']);
-  const hasStream = root.stream_url || root.link || root.streams || root.CnpTV || root.stream_url_alpha || root.auto_streams || root.streaming_links || root.playback_url || root.dai_url || root.stream_link || info.stream_url || info.streams;
-  if (title || hasStream) {
+  const hasFixtureFields = Boolean(
+    title && (
+      first(info, ['team1', 'team_a', 'home_team', 'homeTeam', 'team_1', 'teamA', 'home']) ||
+      first(root, ['team1', 'team_a', 'team_1', 'start_date', 'startTimeIST', 'match_id', 'matchInfo', 'match_info']) ||
+      /\b(vs\.?|v\b|versus)\b/i.test(String(title))
+    )
+  );
+
+  if (!insideStreamArray && hasFixtureFields && !isStreamOnlyEntry(root, title)) {
     const item = normalize(root, source);
     if (item.streams.length > 0 || item.title) out.push(item);
   }
-  for (const v of Object.values(root)) {
-    if (v && typeof v === 'object') deepCollect(v, source, out, depth + 1);
+
+  const streamKeys = new Set([
+    'streams', 'CnpTV', 'stream_url_alpha', 'stream_url_bravo',
+    'auto_streams', 'sources', 'streaming_links', 'channels', 'links'
+  ]);
+
+  for (const [k, v] of Object.entries(root)) {
+    if (v && typeof v === 'object') {
+      deepCollect(v, source, out, depth + 1, insideStreamArray || streamKeys.has(k));
+    }
   }
   return out;
 }
@@ -2411,7 +2439,11 @@ function updateCategoryFilterCounts(searched) {
 }
 
 function renderAll() {
-  const searched = matches.filter(m => matchesSearchQuery(m) && (m.streams?.length || 0) > 0);
+  const searched = matches.filter(m =>
+    matchesSearchQuery(m) &&
+    (m.streams?.length || 0) > 0 &&
+    !isStreamOnlyEntry(m, m.title)
+  );
   updateCategoryFilterCounts(searched);
 
   const liveAll = sortMatchesCategoryAndChronological(searched.filter(m => m.status === 'live'));
@@ -2430,7 +2462,6 @@ function renderAll() {
   bindRailScrollListeners();
   refreshArenaViewerCounts();
 }
-
 
 function ensureMatchHasCricketScoreLink(m) {
   if (!m || m.sport !== 'cricket') return m;
